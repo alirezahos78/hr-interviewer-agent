@@ -110,7 +110,11 @@ at `evaluation/transcripts/<mode>/<scenario_id>.md` with its pass/fail
 result in the header. Unlike `sessions/`, these are meant to be kept and
 committed with the submission, so the decision log can quote real
 replies. For the exercise report, quote from `transcript.md` files and
-cite the scenario transcripts behind each before/after claim.
+cite the scenario transcripts behind each before/after claim. The two
+recorded runs are archived under `evaluation/transcripts/run1/` and
+`evaluation/transcripts/run2/`, with scores in
+`evaluation/results-api.json` (run 1) and
+`evaluation/results-api-run2.json` (run 2).
 
 ## One request, end to end
 
@@ -139,7 +143,7 @@ Candidate turn: "Start the interview" (role `ml-engineer`, candidate
 edge, adversarial) with property checks, run against the model API in
 both baseline and structured modes. `DECISION_LOG.md` lists every
 scenario with its pass rule and the design decisions behind the
-structured mode; its results section is filled in from
-`evaluation/results-api.json` after a run with a real API key, quoting
-the per-scenario transcripts in `evaluation/transcripts/`. No
-results are claimed before that run.
+structured mode; its results sections record two real-API runs
+(baseline 3/24 to structured 17/24, then 4/24 to 20/24 after the
+fixes the first run motivated), quoting the per-scenario transcripts
+in `evaluation/transcripts/run1/` and `evaluation/transcripts/run2/`.
