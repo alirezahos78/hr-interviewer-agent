@@ -19,6 +19,15 @@ from .settings import PROJECT_ROOT
 
 DEFAULT_SESSIONS_DIR = PROJECT_ROOT / "sessions"
 
+# Internal instructions injected mid-turn (validation corrections,
+# forced final reply) travel as user-role messages with this prefix:
+# some providers reject requests whose history ends with a model
+# (assistant) turn, and a trailing system message after an assistant
+# reply still leaves the model turn last once system text is lifted
+# out. The prefix keeps transcripts from attributing the note to the
+# candidate.
+SYSTEM_NOTE_PREFIX = "[System note to the interviewer, not from the candidate] "
+
 
 def _citations_in_tool_result(content: str) -> list[str]:
     """Pull citation strings out of a lookup_knowledge tool result."""
@@ -52,6 +61,10 @@ def render_transcript_markdown(metadata: dict, messages: list[dict]) -> str:
             elif content:
                 lines += ["> Planner directive:", ">",
                           *[f"> {line}" for line in content.splitlines()], ""]
+        elif role == "user" and content.startswith(SYSTEM_NOTE_PREFIX):
+            note = content[len(SYSTEM_NOTE_PREFIX):]
+            lines += ["> System note:", ">",
+                      *[f"> {line}" for line in note.splitlines()], ""]
         elif role == "user":
             lines += [f"**Candidate:** {content}", ""]
         elif role == "assistant":

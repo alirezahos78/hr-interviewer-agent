@@ -21,6 +21,7 @@ from .planner import Move, Phase, Planner
 from .provider import ChatProvider
 from .report import render_report
 from .settings import PROJECT_ROOT
+from .transcript import SYSTEM_NOTE_PREFIX
 
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
@@ -270,9 +271,14 @@ class InterviewSession:
         if move is None or reply_satisfies_move(move.kind, reply):
             return reply
         self._record_validation(f"{move.kind}:missing->retry")
+        # User role, not system: the history currently ends with the
+        # rejected assistant reply, and providers reject requests
+        # ending with a model turn (a trailing system message does
+        # not fix that once system text is lifted out).
         self.messages.append({
-            "role": "system",
-            "content": "Reply validation: your previous reply did not "
+            "role": "user",
+            "content": SYSTEM_NOTE_PREFIX
+                       + "Reply validation: your previous reply did not "
                        f"follow the planner move ({move.kind}) and was "
                        "not sent to the candidate. Discard it. "
                        + MOVE_CORRECTIONS[move.kind]
@@ -304,9 +310,13 @@ class InterviewSession:
         move = self.last_move
         target = (f" Follow the planner move exactly: {move.instruction}"
                   if move is not None else "")
+        # User role for the same reason as the validation correction:
+        # the request must end with a user (or tool) turn, never with
+        # a model turn followed only by system text.
         self.messages.append({
-            "role": "system",
-            "content": "Tool budget for this turn is spent. Do not call "
+            "role": "user",
+            "content": SYSTEM_NOTE_PREFIX
+                       + "Tool budget for this turn is spent. Do not call "
                        "any more tools. Reply to the candidate now with "
                        "your next interview question or answer, using "
                        "only what you already have." + target})

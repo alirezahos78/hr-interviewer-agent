@@ -136,6 +136,22 @@ def test_provider_http_transport_and_response_parsing(monkeypatch):
     assert reply["tool_calls"][0]["function"]["name"] == "lookup_knowledge"
 
 
+def test_provider_payload_never_ends_with_model_turn():
+    """Regression for HTTP 400 "Requests ending with a model turn are
+    not supported": histories ending in assistant or system get a
+    closing user turn on the wire; user/tool endings pass through."""
+    provider = OpenAICompatibleProvider(_settings())
+    for ending in ("assistant", "system"):
+        payload = provider.build_payload(
+            [{"role": "user", "content": "hi"},
+             {"role": ending, "content": "note"}], None)
+        assert payload["messages"][-1]["role"] == "user"
+    for ending in ("user", "tool"):
+        messages = [{"role": "assistant", "content": "q"},
+                    {"role": ending, "content": "a"}]
+        assert provider.build_payload(messages, None)["messages"] == messages
+
+
 def test_missing_api_key_is_a_clear_error_not_a_fallback():
     with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         _settings(api_key="").require_key()
@@ -287,6 +303,7 @@ class _LoopingProvider:
     def __init__(self, final_text="What was your personal contribution, "
                                   "and how was success measured?"):
         self.calls = []
+        self.last_roles = []
         self.final_text = final_text
         self.queries = ["JavaScript skill questions",
                         "JavaScript questions bank",
@@ -296,6 +313,7 @@ class _LoopingProvider:
 
     def complete(self, messages, tools=None):
         self.calls.append(tools)
+        self.last_roles.append(messages[-1]["role"])
         if not tools:
             return {"role": "assistant", "content": self.final_text}
         query = self.queries[min(len(self.calls) - 1, len(self.queries) - 1)]
@@ -318,6 +336,8 @@ def test_tool_loop_caps_lookups_and_forces_final_reply(index):
     assert "tool loop did not settle" not in reply
     # The forced final call is made without tools.
     assert provider.calls[-1] is None
+    # ...and ends with a user turn, not a model/system turn.
+    assert provider.last_roles[-1] == "user"
     # At most the per-turn budget of lookups actually ran in turn two.
     assert session.tool_trace.count("lookup_knowledge") <= \
         MAX_LOOKUPS_PER_TURN * 2
@@ -352,9 +372,11 @@ class _DirectiveProvider:
     def __init__(self, replies):
         self.replies = list(replies)
         self.calls = []
+        self.last_roles = []
 
     def complete(self, messages, tools=None):
         self.calls.append(tools)
+        self.last_roles.append(messages[-1]["role"])
         return {"role": "assistant", "content": self.replies.pop(0)}
 
 
@@ -400,6 +422,11 @@ def test_deepen_directive_miss_is_retried_once_without_tools(index):
     # The retry is one extra call, made without tools.
     assert len(provider.calls) == 3
     assert provider.calls[-1] is None
+    # Regression: the retry request must end with a user turn. A
+    # system correction after the rejected assistant reply left the
+    # history ending with a model turn, which the provider rejects
+    # with HTTP 400.
+    assert provider.last_roles[-1] == "user"
 
 
 def test_probe_directive_miss_falls_back_to_planner_question(index):

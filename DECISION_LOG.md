@@ -607,3 +607,20 @@ Run 5 is pending: rerun the full suite
 (`python -m interviewer evaluate --both --workers 4`) and record
 improved/broke against run 4, including how often validation
 fired. After run 5 the remaining work is the exercise report.
+
+### Run 5 attempt: provider rejected the validation retry
+
+The first run 5 attempt failed with HTTP 400, "Requests ending
+with a model turn are not supported". Cause: the validation
+correction was appended as a system message after the rejected
+assistant reply, so the retry history ended with a model turn
+(system text is lifted out by the provider, leaving the assistant
+reply last). Fix: the validation correction and the tool-budget
+forced-reply instruction now travel as user-role messages prefixed
+"[System note to the interviewer, not from the candidate]" (the
+transcript renderer shows them as system notes, not candidate
+speech), and the provider additionally guarantees the wire history
+ends with a user or tool turn. Regression tests assert the retry
+and forced-reply requests end with a user turn and that the
+provider payload never ends with a model turn. No scoring or
+prompt change; run 5 reruns from scratch.

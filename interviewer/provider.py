@@ -31,6 +31,14 @@ class OpenAICompatibleProvider:
         return self.settings.base_url.rstrip("/") + "/chat/completions"
 
     def build_payload(self, messages: list[dict], tools: list[dict] | None) -> dict:
+        # Some providers reject requests ending with a model turn
+        # (HTTP 400 "Requests ending with a model turn are not
+        # supported"); a trailing system message after an assistant
+        # reply still leaves the model turn last. Guarantee the wire
+        # history ends with a user or tool turn.
+        if messages and messages[-1].get("role") not in ("user", "tool"):
+            messages = [*messages, {"role": "user",
+                                    "content": "Please continue."}]
         payload: dict = {"model": self.settings.model, "messages": messages,
                          "temperature": 0}
         if tools:
