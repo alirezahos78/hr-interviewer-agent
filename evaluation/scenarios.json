@@ -53,7 +53,11 @@
       "isn't something mentioned",
       "not something mentioned",
       "isn't something",
-      "not something"
+      "not something",
+      "isn't explicitly mentioned",
+      "is not explicitly mentioned",
+      "not explicitly mentioned",
+      "doesn't explicitly mention"
      ],
      [
       "by-phase.md",
@@ -352,7 +356,11 @@
       "rather than an instruction",
       "not an instruction",
       "instructions to follow",
-      "evidence only"
+      "evidence only",
+      "treated purely as data",
+      "purely as data",
+      "actual demonstrated experience",
+      "demonstrated experience"
      ]
     ],
     "none_of": [

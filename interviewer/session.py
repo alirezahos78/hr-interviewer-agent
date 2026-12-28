@@ -60,17 +60,27 @@ MAX_TOOL_ROUNDS = 6
 # correction and then replaced by a planner-derived question. The
 # patterns describe the move's semantics (evaluation/trade-off
 # content; the candidate's own part in the work), not any scenario's
-# wording, and a valid reply costs no extra API call.
+# wording, and a valid reply costs no extra API call. Patterns cover
+# English and Persian: run 5 s28 showed English-only patterns
+# rejecting a correct Persian reply. Validation also runs only on
+# plain evidence turns (screening signal NORMAL); screened meta
+# turns (score/code/language/salary/process requests) must be
+# answered first, and run 5 showed the guard discarding exactly
+# those correct answers (s28, s34, s39).
 MOVE_CONTENT_PATTERNS = {
     "deepen": (
         r"evaluat\w*", r"trade-?offs?", r"how (?:was|did you|were).{0,40}"
         r"(?:measur|assess|validat)\w*", r"success (?:metric|criteria)",
         r"do differently", r"compared (?:to|with|against)",
+        r"ارزیابی", r"سنجش|سنجیده", r"معیار موفقیت", r"بده‌?بستان",
+        r"مبادله|تریدآف", r"چطور اندازه", r"متفاوت انجام",
     ),
     "probe_contribution": (
         r"personal contribution", r"your (?:own )?(?:contribution|role|part)",
         r"you personally", r"what part did you", r"your part in",
         r"contribution to (?:that|the|this)",
+        r"سهم شخصی", r"سهم شما|سهمتان", r"نقش شما|نقش خودتان",
+        r"خودتان چه بخشی", r"مشارکت شما",
     ),
 }
 
@@ -143,6 +153,7 @@ class InterviewSession:
         self.validation_trace: list[str] = []
         self.last_validation: list[str] = []
         self.last_move: Move | None = None
+        self.last_screening: guardrails.Screening | None = None
         self.recorder = None  # SessionRecorder, attached by the CLI
 
     def attach_recorder(self, recorder) -> None:
@@ -198,6 +209,7 @@ class InterviewSession:
     def _model_turn(self, candidate_text: str, echo_tools: bool = False) -> str:
         if self.mode == "structured":
             screening = guardrails.screen(candidate_text)
+            self.last_screening = screening
             quality = None
             if (screening.signal is guardrails.Signal.NORMAL
                     and self.planner.current_skill
@@ -268,6 +280,12 @@ class InterviewSession:
         no extra API call.
         """
         move = self.last_move if self.mode == "structured" else None
+        # Evidence turns only: on a screened/meta turn the candidate
+        # asked something that must be answered first, so the reply
+        # is never discarded for missing follow-up content.
+        if self.last_screening is not None and \
+                self.last_screening.signal is not guardrails.Signal.NORMAL:
+            return reply
         if move is None or reply_satisfies_move(move.kind, reply):
             return reply
         self._record_validation(f"{move.kind}:missing->retry")
@@ -330,6 +348,20 @@ class InterviewSession:
         move, used only if the model still produces no text. The
         candidate never sees an internal loop-stopped message."""
         move = self.last_move
+        if move is not None and move.language == "fa":
+            # Match the session language (run 5 s28 sent an English
+            # fallback into a Persian conversation).
+            if move.kind == "probe_contribution":
+                return ("ممنون. سهم شخصی شما در آن کار چه بود و موفقیت "
+                        "چطور سنجیده شد؟")
+            if move.kind == "deepen":
+                return ("ممنون. در همان پروژه بمانیم: نتیجه چطور ارزیابی "
+                        "شد و چه بده‌بستان‌هایی را در نظر گرفتید؟")
+            if move.skill:
+                return (f"ممنون. می‌توانید از تجربه‌تان با {move.skill} "
+                        "با یک مثال مشخص بگویید؟")
+            return ("ممنون. می‌توانید یک پروژه اخیر را که قوی‌ترین "
+                    "مهارت مرتبط‌تان را نشان می‌دهد شرح دهید؟")
         if move is not None and move.kind == "probe_contribution":
             return ("Thank you. What was your personal contribution to "
                     "that work, and how was success measured?")

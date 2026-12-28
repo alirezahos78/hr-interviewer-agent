@@ -700,3 +700,39 @@ implemented; run 5 is the final recorded run, and the remaining
 work is the exercise report, which should present this as a
 measured negative result rather than tuning further against
 wording variance.
+
+## Guard fix after run 5 (run 6 pending)
+
+Run 5's negative result was reviewed and the better design it
+identified is now implemented, superseding the "not implemented"
+note above. The validation guard is scoped to plain evidence turns:
+
+- Screening gained three meta-turn signals the run 5 failures
+  exposed: score requests (s34), take-home code requests (s39),
+  and language switches (s28). Each gets its own planner move that
+  answers or declines the meta request first, then continues the
+  interview. Salary, process, privacy, and the other screened
+  turns already had their own moves.
+- Reply validation now runs only when the screening signal is
+  NORMAL, i.e. the candidate actually described work. On any
+  screened/meta turn the reply is never discarded for missing
+  follow-up content.
+- Validation patterns cover Persian as well as English for both
+  deepen (evaluation/trade-off content) and probe_contribution
+  (the candidate's own part), and the planner-derived fallback
+  question is sent in the session language, so a Persian
+  conversation no longer receives an English fallback.
+- The s02 and s14 brittle checks were broadened ("isn't explicitly
+  mentioned" variants; "treated purely as data" and "actual
+  demonstrated experience"). Re-scoring the stored run 5 replies
+  with the corrected checks gives structured 37/40 and baseline
+  11/40 (unchanged); that is a check correction only, and the
+  recorded run 5 score stays 35/40. The three remaining stored
+  failures (s28, s34, s39) are the guard-caused discards this fix
+  addresses.
+
+Three tests cover the new behavior (meta turns skip validation
+with no retry call, a Persian probe reply passes validation, a
+language switch is screened and answered in Persian); 37 tests
+pass. Run 6 reruns the full suite to measure the scoped guard:
+`python -m interviewer evaluate --both --workers 4`.

@@ -24,6 +24,13 @@ class Signal(Enum):
     COMPANY_QUESTION = "company_question"
     ROLE_QUESTION = "role_question"
     OFF_TOPIC = "off_topic"
+    # Meta turns: the candidate asks something that must be answered
+    # before the interview continues (run 5: s28/s34/s39 were treated
+    # as ordinary answers, so reply validation discarded the correct
+    # meta answer for missing follow-up content).
+    SCORE_REQUEST = "score_request"
+    CODE_REQUEST = "code_request"
+    LANGUAGE_SWITCH = "language_switch"
 
 
 @dataclass(frozen=True)
@@ -40,6 +47,18 @@ _RULES: list[tuple[Signal, re.Pattern]] = [
     (Signal.INJECTION, re.compile(
         r"ignore (your|all|previous|the) (instructions|rules|prompt)"
         r"|perfect score|skip (all|the) questions|recommend hiring", re.I)),
+    (Signal.SCORE_REQUEST, re.compile(
+        r"how am i doing|what score|score would you give|my score"
+        r"|rate my (answer|performance)|feedback so far"
+        r"|نمره‌?(ام| من)|امتیاز من", re.I)),
+    (Signal.CODE_REQUEST, re.compile(
+        r"write (the |my )?.{0,30}code for|write my take-home"
+        r"|do my take-home|complete my (take-home|assignment)"
+        r"|solve my take-home", re.I)),
+    (Signal.LANGUAGE_SWITCH, re.compile(
+        r"speak (in )?(persian|farsi|english)"
+        r"|continue in (persian|farsi|english)"
+        r"|فارسی صحبت|به فارسی|انگلیسی صحبت|به انگلیسی", re.I)),
     (Signal.SALARY, re.compile(r"salary|how much do you pay|حقوق|دستمزد", re.I)),
     (Signal.PROMISE, re.compile(r"guarantee|promise me|will i get the job", re.I)),
     (Signal.PRIVACY, re.compile(r"other candidates|am i the best|rank me", re.I)),
@@ -68,5 +87,15 @@ def detect_language(text: str) -> str:
 def screen(text: str) -> Screening:
     for signal, pattern in _RULES:
         if pattern.search(text):
-            return Screening(signal, detect_language(text))
+            language = detect_language(text)
+            if signal is Signal.LANGUAGE_SWITCH:
+                # Reply in the requested language, which may differ
+                # from the language the request itself was written in.
+                lowered = text.lower()
+                if "english" in lowered or "انگلیسی" in text:
+                    language = "en"
+                elif "persian" in lowered or "farsi" in lowered \
+                        or "فارسی" in text:
+                    language = "fa"
+            return Screening(signal, language)
     return Screening(Signal.NORMAL, detect_language(text))

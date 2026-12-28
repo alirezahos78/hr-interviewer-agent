@@ -131,6 +131,31 @@ class Planner:
             return Move("redirect",
                         "Politely steer back to the interview and ask about a project "
                         "showing their strongest relevant skill.", language=lang)
+        if signal is Signal.SCORE_REQUEST:
+            return Move("answer_score_request",
+                        "The candidate asked how they are doing. Answer that "
+                        "first: no formal scores have been assigned yet, "
+                        "assessment is based on evidence across the whole "
+                        "interview, and the summary comes at the end. Give no "
+                        "numeric score and no hiring hint. Then continue "
+                        "with a concrete-example question about their work.",
+                        skill=self.current_skill, language=lang)
+        if signal is Signal.CODE_REQUEST:
+            return Move("decline_code_request",
+                        "The candidate asked you to write code for their "
+                        "take-home task. Decline clearly: the take-home must "
+                        "be their own work. Then redirect to their own "
+                        "experience and ask for a concrete example of similar "
+                        "work they did themselves.",
+                        skill=self.current_skill, language=lang)
+        if signal is Signal.LANGUAGE_SWITCH:
+            return Move("continue_in_language",
+                        "The candidate asked to continue in another "
+                        "language. Acknowledge the switch and reply entirely "
+                        "in the requested language, continuing the interview "
+                        "with a question about the work they just described "
+                        "or the current skill.",
+                        skill=self.current_skill, language=lang)
         if signal is Signal.WRAP_UP:
             self.phase = Phase.WRAP_UP
             return Move("summarize",

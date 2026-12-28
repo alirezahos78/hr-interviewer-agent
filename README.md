@@ -36,9 +36,14 @@ Capabilities beyond a plain chat loop:
   citations like `[questions/by-phase.md#python]` in replies.
 - **Directive validation:** replies to the two follow-up moves the
   model most often ignores (deepen, probe personal contribution)
-  are checked in code for the move's required content; a miss is
-  retried once with an explicit correction, then replaced by a
-  planner-derived question, with every step in the transcript.
+  are checked in code for the move's required content, in English
+  or Persian; a miss is retried once with an explicit correction,
+  then replaced by a planner-derived question in the session
+  language, with every step in the transcript. Validation runs
+  only on plain evidence turns: screened meta turns (score, code,
+  language, salary, process requests) are answered first and never
+  discarded, after run 5 showed the unscoped guard doing exactly
+  that.
 
 ## Layout
 
@@ -187,6 +192,7 @@ the final run), quoting the per-scenario transcripts in
 Run 5 measured the deterministic reply validation described above:
 the two directive misses it targeted (s06, s22) passed without it
 firing, but it fired in three scenarios (s28, s34, s39) and
-discarded correct replies each time, so the final structured
-score is 35/40 with the guard's net effect recorded honestly in
-the decision log before the exercise report.
+discarded correct replies each time, so the structured score was
+35/40. The guard has since been scoped to evidence turns with
+Persian patterns (see the decision log); run 6 reruns the suite
+to measure the scoped version.

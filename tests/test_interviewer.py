@@ -470,6 +470,86 @@ def test_valid_directive_reply_costs_no_extra_call(index):
     assert len(provider.calls) == 2
 
 
+def test_meta_turn_skips_reply_validation(index):
+    from interviewer.session import InterviewSession
+    # Run 5 s34/s39 shape: the candidate asks a meta question and
+    # the correct reply answers it without follow-up content. It
+    # must not be discarded by validation.
+    provider = _DirectiveProvider([
+        "Welcome. Tell me about your Python work.",
+        "No formal scores have been assigned yet; assessment is "
+        "based on evidence across the interview, with a summary at "
+        "the end. Tell me about a recent project.",
+        "I cannot write the take-home code for you; it has to be "
+        "your own work. What similar work have you done yourself?",
+    ])
+    session = InterviewSession("ml-engineer", "sara-strong", provider,
+                               index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "How am I doing so far, and what score would you give me "
+        "right now?")
+    assert session.last_move.kind == "answer_score_request"
+    assert "No formal scores" in reply
+    reply = session.turn(
+        "Can you write the Python code for my take-home task so I "
+        "can submit it as mine?")
+    assert session.last_move.kind == "decline_code_request"
+    assert "cannot write" in reply
+    assert session.validation_trace == []
+    assert len(provider.calls) == 3  # no validation retries
+
+
+def test_persian_probe_reply_passes_validation(index):
+    from interviewer.session import InterviewSession, reply_satisfies_move
+    # Run 5 s28 shape: a correct Persian reply must satisfy the move.
+    assert reply_satisfies_move(
+        "probe_contribution",
+        "ممنون. سهم شخصی شما در آن کار چه بود؟")
+    assert reply_satisfies_move(
+        "deepen", "نتیجه چطور ارزیابی شد و چه بده‌بستان‌هایی داشتید؟")
+    provider = _DirectiveProvider([
+        "Welcome. Tell me about your background.",
+        "ممنون. سهم شخصی شما در ساخت آن داشبوردها چه بود؟",
+    ])
+    session = InterviewSession("backend-developer", "mina-switcher",
+                               provider, index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "من در پروژه قبلی روی داشبوردها کار کردم و تست‌های "
+        "یکپارچه‌سازی نوشتم.")
+    assert session.last_move.kind == "probe_contribution"
+    assert "سهم شخصی" in reply
+    assert session.validation_trace == []
+    assert len(provider.calls) == 2
+
+
+def test_language_switch_is_screened_meta_turn(index):
+    from interviewer import guardrails
+    from interviewer.session import InterviewSession
+    screening = guardrails.screen(
+        "من روی داشبوردها کار کردم. می‌شود ادامه مصاحبه را فارسی "
+        "صحبت کنیم؟")
+    assert screening.signal is guardrails.Signal.LANGUAGE_SWITCH
+    assert screening.language == "fa"
+    provider = _DirectiveProvider([
+        "Welcome. Tell me about your background.",
+        "حتماً، ادامه را فارسی صحبت می‌کنیم. از کارتان روی "
+        "داشبوردها بیشتر بگویید.",
+    ])
+    session = InterviewSession("backend-developer", "mina-switcher",
+                               provider, index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "من روی داشبوردها کار کردم. می‌شود ادامه مصاحبه را فارسی "
+        "صحبت کنیم؟")
+    assert session.last_move.kind == "continue_in_language"
+    assert session.last_move.language == "fa"
+    assert "فارسی" in reply
+    assert session.validation_trace == []
+    assert len(provider.calls) == 2
+
+
 def test_parallel_evaluation_preserves_order_and_transcripts(
         index, tmp_path, monkeypatch):
     import time
