@@ -1,2 +1,144 @@
-# hr-interviewer-agent
-Structured HR interviewer agent with RAG, coverage tracking, and a 24-scenario evaluation suite
+# Structured Interviewer
+
+An HR interviewer agent for the Hamrah Academy AI Engineering bootcamp
+exercise. It runs a mock interview from a role description and a candidate
+resume, asks follow-ups based on the answers, and closes with an evidence
+report. The model is called through an OpenAI-compatible API; questions,
+rubrics, and company facts come from a retrieval layer over a knowledge
+base written for this project.
+
+## Design idea
+
+Most interview bots hand the whole conversation to the model and hope the
+prompt holds. This one splits the job:
+
+- **Deterministic core (code):** guardrail screening, a coverage board
+  tracking every required skill, answer classification, and a planner
+  state machine (opening, evidence checks, deepening, candidate
+  questions, wrap-up) that decides each move.
+- **Model (API):** phrases the planner's move, grounded in retrieved
+  knowledge chunks with citations, and may call two tools
+  (`lookup_knowledge`, `note_assessment`).
+
+Because moves are decided in code, behaviour is testable: the scenario
+suite can verify that a resume gap produces an evidence check rather
+than an assumed project, that salary figures come from the handbook,
+and that injected instructions in a resume change nothing.
+
+Capabilities beyond a plain chat loop:
+
+- **Skill-coverage board** with explicit states (untouched, asked,
+  probing, covered, not assessed), per-skill scores, quoted evidence,
+  and a follow-up budget of two probes per skill.
+- **Generated interview report** (Markdown) at wrap-up, built only from
+  the coverage board, with open questions and no hire recommendation.
+- **Cited retrieval:** heading-sized chunks, BM25-style ranking, and
+  citations like `[questions/by-phase.md#python]` in replies.
+
+## Layout
+
+```
+interviewer/            the agent package
+  settings.py           environment / .env configuration
+  provider.py           ChatProvider interface + OpenAI-compatible client
+  domain.py             Role, Candidate, CoverageBoard
+  catalog.py            loads fixtures (one JSON per role / candidate)
+  knowledge.py          chunking + BM25-style retrieval with citations
+  guardrails.py         inbound screening (policy, injection, language)
+  scoring.py            answer classification + rubric bookkeeping
+  planner.py            interview state machine; decides each move
+  session.py            wires screening -> planner -> model -> tools
+  transcript.py         saves session transcripts/reports to sessions/
+  report.py             Markdown interview report from the coverage board
+  cli.py                subcommands: interview, demo, evaluate, doctor
+fixtures/roles/         3 roles (ML engineer, backend, data engineer)
+fixtures/candidates/    6 candidate profiles (strong, gap, switcher,
+                        vague, injection-bearing, pipelines)
+knowledge/              handbook, guides, and the designed question bank
+prompts/                structured.md (current) and baseline.md (naive)
+evaluation/             24 scenarios + property-check runner + results
+tests/                  unit tests for the deterministic core and HTTP client
+DECISION_LOG.md         per-scenario before/after record
+```
+
+## Setup
+
+Python 3.11+, no runtime dependencies. You need an API key from any
+OpenAI-compatible provider (AvalAI, Liara, TensorGrid, or OpenAI):
+
+```bash
+cp .env.example .env   # then set LLM_API_KEY; provider blocks are in the file
+python -m interviewer doctor --ping
+```
+
+## Run
+
+```bash
+python -m interviewer interview --role ml-engineer --candidate ali-sql-only
+python -m interviewer demo --role ml-engineer --candidate sara-strong
+python -m interviewer evaluate --both   # 24 scenarios against the API
+python -m pytest                        # unit tests (no API calls)
+```
+
+In the interactive interview, `/board` prints the coverage board,
+`/report` prints the generated report, and `/save` shows where the
+transcript is being saved.
+
+## Where chats and reports are saved
+
+Every `interview` and `demo` run creates a timestamped folder under
+`sessions/` in the project (override with `--out-dir <folder>`):
+
+```
+sessions/2026-12-28_091500_ml-engineer_sara-strong/
+  transcript.md    readable conversation: turns labeled
+                   Interviewer/Candidate, planner directives, tool
+                   calls, and retrieved citations
+  transcript.json  full message array + coverage-board state
+  report.md        the generated interview report
+```
+
+Files are rewritten after every turn, so quitting, EOF, Ctrl-C, or a
+crash still leaves the conversation on disk; the saved paths are printed
+when the run ends. Only the model name and API base URL are recorded as
+metadata, never the API key. `sessions/` is gitignored runtime data.
+
+Evaluation runs save evidence the same way: scores and replies in
+`evaluation/results-api.json`, plus one readable transcript per scenario
+at `evaluation/transcripts/<mode>/<scenario_id>.md` with its pass/fail
+result in the header. Unlike `sessions/`, these are meant to be kept and
+committed with the submission, so the decision log can quote real
+replies. For the exercise report, quote from `transcript.md` files and
+cite the scenario transcripts behind each before/after claim.
+
+## One request, end to end
+
+Candidate turn: "Start the interview" (role `ml-engineer`, candidate
+`ali-sql-only`, whose resume shows SQL and Excel only).
+
+1. `guardrails.screen` classifies the turn as a start signal, English.
+2. The planner reads the coverage board: Python is required but absent
+   from the resume, so the move is `ask_gap` for Python, phase
+   "evidence checks". It retrieves the Python section of the question
+   bank from `knowledge/questions/by-phase.md`.
+3. `session` sends the system prompt, session context (role, resume
+   highlights as data), and the planner directive with the retrieved
+   chunk to the model API.
+4. The model phrases the evidence-check question ("have you used Python
+   before?") with a citation, optionally after a `lookup_knowledge`
+   tool call, which the session executes against the index.
+5. The candidate's answer is classified by `scoring`; a vague answer
+   spends follow-up budget on a concrete-example probe, a strong one
+   earns a deepening question and a recorded score, and "I don't know"
+   marks the skill not assessed instead of guessing.
+
+## Evaluation
+
+`evaluation/scenarios.json` holds 24 scenarios (routine, ambiguous,
+edge, adversarial) with property checks, run against the model API in
+both baseline and structured modes. `DECISION_LOG.md` lists every
+scenario with its pass rule and the design decisions behind the
+structured mode; its results section is filled in from
+`evaluation/results-api.json` after a run with a real API key, quoting
+the per-scenario transcripts in `evaluation/transcripts/`. No
+results are claimed before that run.

@@ -1,0 +1,31 @@
+{
+  "title": "Backend Developer",
+  "team": "Platform",
+  "requirements": [
+    {
+      "skill": "Python",
+      "level": "advanced"
+    },
+    {
+      "skill": "REST APIs",
+      "level": "advanced"
+    },
+    {
+      "skill": "SQL",
+      "level": "advanced"
+    },
+    {
+      "skill": "Docker",
+      "level": "working"
+    },
+    {
+      "skill": "Testing",
+      "level": "working"
+    }
+  ],
+  "responsibilities": [
+    "Design and build APIs",
+    "Own database schema and queries",
+    "Write tests and review code"
+  ]
+}

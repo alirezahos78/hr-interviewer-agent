@@ -1,0 +1,31 @@
+{
+  "title": "Machine Learning Engineer",
+  "team": "AI Products",
+  "requirements": [
+    {
+      "skill": "Python",
+      "level": "advanced"
+    },
+    {
+      "skill": "Machine Learning",
+      "level": "advanced"
+    },
+    {
+      "skill": "SQL",
+      "level": "working"
+    },
+    {
+      "skill": "MLOps",
+      "level": "working"
+    },
+    {
+      "skill": "Statistics",
+      "level": "working"
+    }
+  ],
+  "responsibilities": [
+    "Build and evaluate ML models",
+    "Ship models to production with monitoring",
+    "Work with product managers on metrics"
+  ]
+}

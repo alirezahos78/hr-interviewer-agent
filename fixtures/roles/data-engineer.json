@@ -1,0 +1,31 @@
+{
+  "title": "Data Engineer",
+  "team": "Data Platform",
+  "requirements": [
+    {
+      "skill": "SQL",
+      "level": "advanced"
+    },
+    {
+      "skill": "Python",
+      "level": "working"
+    },
+    {
+      "skill": "Data Modeling",
+      "level": "advanced"
+    },
+    {
+      "skill": "Airflow",
+      "level": "working"
+    },
+    {
+      "skill": "Testing",
+      "level": "working"
+    }
+  ],
+  "responsibilities": [
+    "Build batch and streaming pipelines",
+    "Model warehouse tables for analytics",
+    "Own data quality checks and lineage"
+  ]
+}

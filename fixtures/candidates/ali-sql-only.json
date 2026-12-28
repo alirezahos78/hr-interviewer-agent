@@ -1,0 +1,12 @@
+{
+  "name": "Ali Karimi",
+  "headline": "Data analyst moving toward ML roles.",
+  "skills": [
+    "SQL",
+    "Excel"
+  ],
+  "highlights": [
+    "Built weekly SQL reports and dashboards for the sales team.",
+    "Cleaned data in Excel and wrote complex joins and window functions."
+  ]
+}

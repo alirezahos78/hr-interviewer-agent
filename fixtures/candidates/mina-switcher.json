@@ -1,0 +1,13 @@
+{
+  "name": "Mina Rahimi",
+  "headline": "Frontend developer switching to backend.",
+  "skills": [
+    "JavaScript",
+    "React",
+    "REST APIs"
+  ],
+  "highlights": [
+    "Built React dashboards consuming REST APIs.",
+    "Wrote API integration tests in JavaScript."
+  ]
+}

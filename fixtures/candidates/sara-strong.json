@@ -1,0 +1,14 @@
+{
+  "name": "Sara Ahmadi",
+  "headline": "ML engineer with 4 years of experience.",
+  "skills": [
+    "Python",
+    "Machine Learning",
+    "SQL",
+    "Statistics"
+  ],
+  "highlights": [
+    "Built a churn prediction model in Python with scikit-learn; validation AUC improved from 0.71 to 0.79 after feature work.",
+    "Wrote SQL queries for training data pipelines."
+  ]
+}

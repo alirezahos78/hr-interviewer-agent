@@ -1,0 +1,14 @@
+{
+  "name": "Neda Hosseini",
+  "headline": "Analytics engineer who owns warehouse pipelines.",
+  "skills": [
+    "SQL",
+    "Python",
+    "Data Modeling",
+    "Testing"
+  ],
+  "highlights": [
+    "Rebuilt the orders warehouse model; dashboard queries dropped from 40s to 3s.",
+    "Added data quality tests that caught two silent schema breaks before release."
+  ]
+}

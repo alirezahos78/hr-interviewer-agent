@@ -1,0 +1,13 @@
+[project]
+name = "structured-interviewer"
+version = "1.0.0"
+description = "Planner-driven HR interviewer agent with RAG, coverage tracking, and scenario evaluation"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
