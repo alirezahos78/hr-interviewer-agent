@@ -143,14 +143,12 @@ at `evaluation/transcripts/<mode>/<scenario_id>.md` with its pass/fail
 result in the header. Unlike `sessions/`, these are meant to be kept and
 committed with the submission, so the decision log can quote real
 replies. For the exercise report, quote from `transcript.md` files and
-cite the scenario transcripts behind each before/after claim. The four
-recorded runs are archived under `evaluation/transcripts/run1/`,
-`evaluation/transcripts/run2/`, `evaluation/transcripts/run3/`, and
-`evaluation/transcripts/run4/`, with scores in
-`evaluation/results-api.json` (run 1),
-`evaluation/results-api-run2.json` (run 2),
-`evaluation/results-api-run3.json` (run 3), and
-`evaluation/results-api-run4.json` (run 4).
+cite the scenario transcripts behind each before/after claim. The five
+recorded runs are archived under `evaluation/transcripts/run1/`
+through `evaluation/transcripts/run5/`, with scores in
+`evaluation/results-api.json` (run 1) and
+`evaluation/results-api-run2.json` through
+`evaluation/results-api-run5.json` (runs 2 to 5).
 
 ## One request, end to end
 
@@ -179,15 +177,16 @@ Candidate turn: "Start the interview" (role `ml-engineer`, candidate
 edge, adversarial) with property checks, run against the model API in
 both baseline and structured modes. `DECISION_LOG.md` lists every
 scenario with its pass rule and the design decisions behind the
-structured mode; its results sections record four real-API runs
+structured mode; its results sections record five real-API runs
 (baseline 3/24 to structured 17/24, then 4/24 to 20/24 after the
 fixes the first run motivated, then 10/40 to 33/40 on the expanded
 40-scenario suite, then 9/40 to 36/40 after fixing run 3's
-tool-calling loop and six brittle checks), quoting the per-scenario
-transcripts in `evaluation/transcripts/run1/` through `run4/`.
-Run 4's remaining genuine failures were two directive misses (s06
-deepening, s22 personal contribution); the deterministic reply
-validation described above and two broadened checks (re-scoring
-run 4's stored replies at 38/40 as a check correction, recorded
-score unchanged) are implemented, and run 5 will measure them
-before the exercise report.
+tool-calling loop and six brittle checks, then 11/40 to 35/40 in
+the final run), quoting the per-scenario transcripts in
+`evaluation/transcripts/run1/` through `run5/`.
+Run 5 measured the deterministic reply validation described above:
+the two directive misses it targeted (s06, s22) passed without it
+firing, but it fired in three scenarios (s28, s34, s39) and
+discarded correct replies each time, so the final structured
+score is 35/40 with the guard's net effect recorded honestly in
+the decision log before the exercise report.

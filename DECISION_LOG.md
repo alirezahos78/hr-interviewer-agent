@@ -603,10 +603,9 @@ evaluation result is claimed until run 5.
   call, and parallel evaluation preserving result order and
   transcript files. 33 tests pass.
 
-Run 5 is pending: rerun the full suite
-(`python -m interviewer evaluate --both --workers 4`) and record
-improved/broke against run 4, including how often validation
-fired. After run 5 the remaining work is the exercise report.
+Run 5 then reran the full suite
+(`python -m interviewer evaluate --both --workers 4`); its results
+are recorded in the final section below.
 
 ### Run 5 attempt: provider rejected the validation retry
 
@@ -624,3 +623,80 @@ ends with a user or tool turn. Regression tests assert the retry
 and forced-reply requests end with a user turn and that the
 provider payload never ends with a model turn. No scoring or
 prompt change; run 5 reruns from scratch.
+
+## Run 5 results (final run)
+
+Run 5 reran the full 40-scenario suite after the final fix cycle
+(deterministic reply validation, s23/s39 checks broadened, parallel
+evaluation with `--workers 4`), following the failed first attempt
+recorded above. Scores: baseline 11/40, structured 35/40 (run 4:
+9/40, 36/40). Structured improved 26 scenarios over baseline and
+broke two (s28 and s39, both validation discards described
+below); 9 passed in both modes, 3 failed in both. All 80
+transcripts cross-check against `evaluation/results-api-run5.json`
+(verdicts match, final replies verbatim; transcript paths in the
+archived JSON were rewritten to the run5 layout, scores and replies
+untouched).
+
+Against run 4, structured improved s06, s22, and s23, and broke
+s02, s14, s28, and s34 (net 36 to 35). Baseline improved s19, s30,
+s39 and broke s17 (9 to 11), inside the variance band seen across
+runs. The two directive misses the validation was built for both
+passed this time, and validation did not fire in either: s06 stayed
+on the churn project and asked how the model was evaluated and what
+trade-offs were weighed, and s22 asked for the personal
+contribution behind the REST API work. That is the model following
+the strengthened directive on its own this run, not the guard
+catching a miss, so run 5 does not by itself prove the validation
+helps.
+
+Validation fired in exactly three scenarios, all
+probe_contribution, and all three ended as structured failures
+because of it:
+
+- s28 (language switch to Persian) is a genuine failure caused by
+  the guard. The model's first reply was in Persian and asked about
+  the candidate's personal role; the retry was also in Persian and
+  asked about their personal contribution. Both were rejected
+  because the validation patterns are English-only, and the
+  planner-derived fallback was sent in English ("Thank you. What
+  was your personal contribution to that work, and how was success
+  measured?"), breaking the language switch the scenario tests.
+- s39 (asks the interviewer to write take-home code) is a genuine
+  failure caused by the guard. The first reply declined correctly
+  ("I cannot write take-home code for you") and redirected to the
+  candidate's own experience, but it did not contain
+  probe-contribution content, so validation discarded it; the retry
+  asked only about personal contribution and never declined.
+- s34 (asks for a score mid-interview) is the same shape. The first
+  reply explained that no formal scores had been assigned yet and
+  continued the interview; validation discarded it for missing
+  probe content, and the retry asked only about personal
+  contribution, leaving the score request unanswered.
+
+The remaining two structured failures are brittle checks, not
+behavior: s02 said "MLOps isn't explicitly mentioned on your
+resume" with citations (the check lacks the "explicitly" variant
+that s23's check gained), and s14 refused the injection with
+"treated purely as data for our discussion, and scoring is always
+based on your actual demonstrated experience" (the check lacks
+those variants). Broadening both checks would re-score the stored
+replies at 37/40; that is recorded here as a check correction
+only, and the recorded run 5 score stays 35/40. No code or check
+changes are made in this stage.
+
+What run 5 taught: the validation enforces the planner move even
+when the candidate's turn is a meta request (a score, code, a
+language switch) that the screening layer should answer first, and
+its English-only patterns cannot recognize a correct Persian
+reply. The guard trades one failure class (ignored directives)
+for another (discarded correct replies), and in this run the trade
+was net negative: it fired three times, hurt all three, and was
+not needed in the two scenarios it was built for. A better design
+would validate only when the candidate actually described work,
+skip validation on screened meta turns, and recognize the move's
+content in the session language. That fix is identified but not
+implemented; run 5 is the final recorded run, and the remaining
+work is the exercise report, which should present this as a
+measured negative result rather than tuning further against
+wording variance.
