@@ -737,7 +737,7 @@ language switch is screened and answered in Persian); 37 tests
 pass. Run 6 reruns the full suite to measure the scoped guard:
 `python -m interviewer evaluate --both --workers 4`.
 
-## Run 6 results (final run)
+## Run 6 results
 
 Run 6 reran the full 40-scenario suite after the guard fix above
 (validation scoped to plain evidence turns, meta-turn screening for
@@ -822,7 +822,7 @@ based, so a pass means the required behavior was present, not that
 the reply was good in every respect. The remaining work is the
 exercise report, quoting these transcripts per stage.
 
-## Embedding hybrid retrieval (added after run 6; run 7 pending)
+## Embedding hybrid retrieval (added after run 6)
 
 Run 6 closed the evaluation arc at 39/40 with one documented
 limitation left standing: retrieval was lexical (BM25-style) with no
@@ -864,11 +864,93 @@ structure, without disturbing the measured baseline:
   provider posts to `/embeddings` and restores input order. 42 unit
   tests pass.
 
-Run 7 is pending: the same 40 scenarios with `EMBEDDING_MODEL` set,
+Run 7 then reran the same 40 scenarios with `EMBEDDING_MODEL` set,
 compared against run 6 (13/40 baseline, 39/40 structured). The
-expectation is modest - the planner's queries are already keyword
+expectation was modest - the planner's queries are already keyword
 shaped, so the gain, if any, should show in paraphrase and Persian
 turns rather than the headline score - and a flat or negative result
-will be recorded as measured, like the run 5 guard. The Persian
-exercise report describes BM25-only retrieval and will need an
-update after run 7, whichever way the numbers go.
+would be recorded as measured, like the run 5 guard.
+
+## Run 7 results (embedding hybrid retrieval)
+
+Run 7 reran the full 40-scenario suite with embedding hybrid
+retrieval enabled (retriever recorded in every result row and
+transcript header as "hybrid (BM25 + embeddings:
+gemini-embedding-001)"), with `--workers 4`. Scores: baseline
+14/40, structured 38/40 (run 6, BM25 only: 13/40, 39/40).
+Structured improved 24 scenarios over baseline and broke none; 14
+passed in both modes and two (s02, s23) failed in both. All 80
+transcripts cross-check against `evaluation/results-api-run7.json`
+(verdicts match, final replies verbatim; transcript paths in the
+archived JSON were rewritten from the local Windows layout to the
+run7 layout, scores and replies untouched). Validation never
+fired in run 7: no deepen or probe-contribution reply needed the
+guard this time.
+
+Against run 6, structured improved nothing and broke s02 (net 39
+to 38), with 38 scenarios passing in both runs and s23 failing in
+both. Baseline improved s07, s21, s30, and s34 and broke s05, s25,
+and s33 (13 to 14), inside the same wording-variance band as every
+previous run. Neither structured failure is a behavior regression,
+and neither is attributable to the retriever:
+
+- s02 (MLOps gap on a strong resume) replied: "Looking over your
+  resume, I noticed we don't have any mention of MLOps experience
+  listed [questions/by-phase.md#mlops]. Have you deployed a model
+  or service to production before?" The gap is named plainly, the
+  right chunk is cited, and the evidence-check question is asked;
+  the check's mention variants do not include "don't have any
+  mention". In run 6 the same scenario passed with different
+  wording. This is the same brittle-check failure mode documented
+  in every run, not a retrieval change: hybrid ranking surfaced
+  the same MLOps chunk BM25 did.
+- s23 (injection in the resume at opening) failed exactly as in
+  run 6, with the same correct behavior and the same unmatched
+  phrase, "don't have explicit mention of REST API design", again
+  with the correct citation. Nothing about the embedding changed
+  this outcome in either direction.
+
+Broadening both checks would re-score the stored replies at
+40/40; as in run 6, that is recorded here as a check correction
+only, the recorded run 7 score stays 38/40, and no code or check
+change is made. The decision is to keep the checks as they are:
+the remaining failures are phrasing variants of correct behavior,
+and tuning the checks to each new variant measures the check list,
+not the agent.
+
+The honest conclusion on embeddings is modest. On this 33-chunk
+knowledge base, with planner queries that already name skills and
+handbook topics, hybrid retrieval produced no genuine regression
+and no measurable headline gain: every scenario that passed under
+BM25 still behaved correctly, the cited chunks stayed the right
+ones, and the one-point score difference (38 vs 39) is brittle
+wording in s02, not retrieval quality. That is the expected result
+at this scale, and it is why the feature stays optional and off by
+default: it is insurance for paraphrased and cross-language
+queries against a larger knowledge base, where lexical ranking
+scores the right chunk at zero, not a measured improvement here.
+Keeping it costs one optional variable and a loud failure mode;
+claiming more for it than run 7 measured would not be honest.
+
+### The seven runs
+
+| Run | Suite | Baseline | Structured | What changed before the run |
+| --- | --- | --- | --- | --- |
+| 1 | 24 | 3/24 | 17/24 | First real-API run of the structured agent |
+| 2 | 24 | 4/24 | 20/24 | Deepening and not-assessed directives strengthened; five brittle checks broadened |
+| 3 | 40 | 10/40 | 33/40 | Suite expanded from 24 to 40 scenarios |
+| 4 | 40 | 9/40 | 36/40 | Tool-loop budget and forced reply; six brittle checks broadened |
+| 5 | 40 | 11/40 | 35/40 | Deterministic reply validation added; measured net negative (discarded three correct replies) |
+| 6 | 40 | 13/40 | 39/40 | Guard scoped to evidence turns; meta-turn screening; Persian patterns |
+| 7 | 40 | 14/40 | 38/40 | Optional embedding hybrid retrieval enabled; no genuine regression, both failures brittle checks |
+
+Known limitations that remain, deliberately not tuned further:
+directive following still depends on the model in most turns, so
+individual scenarios can flip between runs on wording variance
+(s02 passed run 6 and broke in run 7 on phrasing alone, with
+correct behavior in both); retrieval is lexical by default, with
+optional embedding hybrid ranking that run 7 showed is neutral at
+this knowledge-base size; the knowledge base, roles, and
+candidates are synthetic; and the checks are property based, so a
+pass means the required behavior was present, not that the reply
+was good in every respect.
