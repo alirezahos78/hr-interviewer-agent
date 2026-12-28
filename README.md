@@ -132,12 +132,14 @@ at `evaluation/transcripts/<mode>/<scenario_id>.md` with its pass/fail
 result in the header. Unlike `sessions/`, these are meant to be kept and
 committed with the submission, so the decision log can quote real
 replies. For the exercise report, quote from `transcript.md` files and
-cite the scenario transcripts behind each before/after claim. The three
+cite the scenario transcripts behind each before/after claim. The four
 recorded runs are archived under `evaluation/transcripts/run1/`,
-`evaluation/transcripts/run2/`, and `evaluation/transcripts/run3/`,
-with scores in `evaluation/results-api.json` (run 1),
-`evaluation/results-api-run2.json` (run 2), and
-`evaluation/results-api-run3.json` (run 3).
+`evaluation/transcripts/run2/`, `evaluation/transcripts/run3/`, and
+`evaluation/transcripts/run4/`, with scores in
+`evaluation/results-api.json` (run 1),
+`evaluation/results-api-run2.json` (run 2),
+`evaluation/results-api-run3.json` (run 3), and
+`evaluation/results-api-run4.json` (run 4).
 
 ## One request, end to end
 
@@ -166,12 +168,12 @@ Candidate turn: "Start the interview" (role `ml-engineer`, candidate
 edge, adversarial) with property checks, run against the model API in
 both baseline and structured modes. `DECISION_LOG.md` lists every
 scenario with its pass rule and the design decisions behind the
-structured mode; its results sections record three real-API runs
+structured mode; its results sections record four real-API runs
 (baseline 3/24 to structured 17/24, then 4/24 to 20/24 after the
 fixes the first run motivated, then 10/40 to 33/40 on the expanded
-40-scenario suite, structured 15/16 on the new scenarios), quoting
-the per-scenario transcripts in `evaluation/transcripts/run1/`,
-`evaluation/transcripts/run2/`, and `evaluation/transcripts/run3/`.
-Run 3's one genuine failure (a tool-calling loop in s22) and six
-brittle checks are fixed in code and in the suite; a fourth run to
-measure the fixes is pending, as recorded in `DECISION_LOG.md`.
+40-scenario suite, then 9/40 to 36/40 after fixing run 3's
+tool-calling loop and six brittle checks), quoting the per-scenario
+transcripts in `evaluation/transcripts/run1/` through `run4/`.
+Run 4's remaining genuine failures are two directive misses (s06
+deepening, s22 personal contribution); the decision log records the
+planned deterministic fix and final rerun before the report.
