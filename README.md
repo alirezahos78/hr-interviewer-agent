@@ -63,11 +63,12 @@ DECISION_LOG.md         per-scenario before/after record
 
 ## Setup
 
-Python 3.11+, no runtime dependencies. You need an API key from any
-OpenAI-compatible provider (AvalAI, Liara, TensorGrid, or OpenAI):
+Python 3.11+, no runtime dependencies. You need access to any
+OpenAI-compatible chat API. Copy `.env.example` to `.env` and fill in
+the base URL, model name, and API key from your provider:
 
 ```bash
-cp .env.example .env   # then set LLM_API_KEY; provider blocks are in the file
+cp .env.example .env   # then set LLM_BASE_URL, LLM_MODEL, LLM_API_KEY
 python -m interviewer doctor --ping
 ```
 

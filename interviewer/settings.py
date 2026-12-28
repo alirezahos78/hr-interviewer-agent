@@ -12,6 +12,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PLACEHOLDER_KEYS = {"", "your-api-key-here", "your-key-here", "..."}
+PLACEHOLDER_URLS = {"", "https://api.example.com/v1"}
+PLACEHOLDER_MODELS = {"", "your-model-name"}
 
 
 def _read_dotenv(path: Path) -> None:
@@ -44,11 +46,20 @@ class Settings:
         return f"{self.api_key[:3]}...{self.api_key[-2:]}" if len(self.api_key) > 8 else "***"
 
     def require_key(self) -> None:
+        missing = []
+        if self.base_url in PLACEHOLDER_URLS:
+            missing.append("LLM_BASE_URL")
+        if self.model in PLACEHOLDER_MODELS:
+            missing.append("LLM_MODEL")
         if not self.has_key:
+            missing.append("LLM_API_KEY")
+        if missing:
             raise RuntimeError(
-                "No API key configured. Copy .env.example to .env and set "
-                "LLM_API_KEY (plus LLM_BASE_URL / LLM_MODEL for your provider: "
-                "AvalAI, Liara, TensorGrid, or OpenAI). The interviewer is "
+                "API configuration incomplete: missing "
+                + ", ".join(missing)
+                + ". Copy .env.example to .env and fill in the base URL, "
+                "model name, and API key from your provider (any "
+                "OpenAI-compatible chat API works). The interviewer is "
                 "API-based; every reply comes from that API."
             )
 
@@ -56,9 +67,9 @@ class Settings:
 def load_settings() -> Settings:
     _read_dotenv(PROJECT_ROOT / ".env")
     return Settings(
-        base_url=os.getenv("LLM_BASE_URL") or "https://api.avalai.ir/v1",
+        base_url=os.getenv("LLM_BASE_URL", ""),
         api_key=os.getenv("LLM_API_KEY", ""),
-        model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+        model=os.getenv("LLM_MODEL", ""),
         timeout_seconds=float(os.getenv("LLM_TIMEOUT", "60")),
         mode=os.getenv("INTERVIEW_MODE", "structured"),
     )

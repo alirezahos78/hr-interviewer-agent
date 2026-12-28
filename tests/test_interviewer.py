@@ -95,17 +95,17 @@ def test_report_is_generated_from_coverage_board():
 
 
 def _settings(api_key="test-key-1234"):
-    return Settings(base_url="https://api.tensorgrid.space/v1", api_key=api_key,
-                    model="gemini-3-flash", timeout_seconds=5, mode="structured")
+    return Settings(base_url="https://api.provider.test/v1", api_key=api_key,
+                    model="test-model", timeout_seconds=5, mode="structured")
 
 
 def test_provider_builds_openai_compatible_payload():
     provider = OpenAICompatibleProvider(_settings())
-    assert provider.endpoint == "https://api.tensorgrid.space/v1/chat/completions"
+    assert provider.endpoint == "https://api.provider.test/v1/chat/completions"
     payload = provider.build_payload(
         [{"role": "user", "content": "hi"}],
         tools=[{"type": "function", "function": {"name": "lookup_knowledge"}}])
-    assert payload["model"] == "gemini-3-flash"
+    assert payload["model"] == "test-model"
     assert payload["messages"][0]["content"] == "hi"
     assert payload["tools"][0]["function"]["name"] == "lookup_knowledge"
 
@@ -132,16 +132,24 @@ def test_provider_http_transport_and_response_parsing(monkeypatch):
         [{"role": "user", "content": "salary?"}])
     assert captured["url"].endswith("/v1/chat/completions")
     assert captured["auth"] == "Bearer test-key-1234"
-    assert captured["body"]["model"] == "gemini-3-flash"
+    assert captured["body"]["model"] == "test-model"
     assert reply["tool_calls"][0]["function"]["name"] == "lookup_knowledge"
 
 
 def test_missing_api_key_is_a_clear_error_not_a_fallback():
-    with pytest.raises(RuntimeError, match="No API key"):
+    with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         _settings(api_key="").require_key()
-    with pytest.raises(RuntimeError, match="No API key"):
+    with pytest.raises(RuntimeError, match="LLM_API_KEY"):
         OpenAICompatibleProvider(_settings(api_key="")).complete(
             [{"role": "user", "content": "hi"}])
+
+
+def test_missing_base_url_or_model_is_a_clear_error():
+    from interviewer.settings import Settings
+    incomplete = Settings(base_url="", api_key="test-key", model="",
+                          timeout_seconds=5, mode="structured")
+    with pytest.raises(RuntimeError, match="LLM_BASE_URL, LLM_MODEL"):
+        incomplete.require_key()
 
 
 def _bare_session(index):
@@ -172,7 +180,7 @@ def test_transcript_rendering_labels_turns_tools_and_citations(index):
     text = render_transcript_markdown(
         {"candidate_name": session.candidate.name,
          "role_title": session.role.title, "mode": "structured",
-         "model": "gemini-3-flash"}, session.messages)
+         "model": "test-model"}, session.messages)
     assert "**Candidate:** Start the interview" in text
     assert "**Interviewer:** Have you used Python before?" in text
     assert "Tool call: `lookup_knowledge`" in text
@@ -185,15 +193,15 @@ def test_session_recorder_saves_all_files_without_key(index, tmp_path):
     from interviewer.transcript import SessionRecorder
     session = _bare_session(index)
     recorder = SessionRecorder(
-        session, out_dir=tmp_path, model="gemini-3-flash",
-        base_url="https://api.tensorgrid.space/v1", kind="demo",
+        session, out_dir=tmp_path, model="test-model",
+        base_url="https://api.provider.test/v1", kind="demo",
         now=datetime(2026, 12, 28, 9, 15, 0, tzinfo=timezone.utc))
     assert recorder.folder.name == "2026-12-28_091500_ml-engineer_ali-sql-only"
     session.attach_recorder(recorder)
     for path in recorder.paths():
         assert path.is_file()
     payload = json.loads(recorder.transcript_json.read_text(encoding="utf-8"))
-    assert payload["metadata"]["model"] == "gemini-3-flash"
+    assert payload["metadata"]["model"] == "test-model"
     assert payload["messages"][-1]["role"] == "assistant"
     assert payload["coverage_board"][0]["skill"] == "Python"
     assert "Skill coverage" in recorder.report_md.read_text(encoding="utf-8")
@@ -211,7 +219,7 @@ def test_scenario_transcript_written_per_mode(index, tmp_path):
     scenario = {"scenario_id": "s01"}
     path = write_scenario_transcript(session, scenario, "structured",
                                      transcripts_dir=tmp_path,
-                                     model="gemini-3-flash",
+                                     model="test-model",
                                      result="PASS - checks satisfied")
     assert path == tmp_path / "structured" / "s01.md"
     text = path.read_text(encoding="utf-8")

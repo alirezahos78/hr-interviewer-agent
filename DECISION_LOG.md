@@ -20,7 +20,7 @@ Both modes run the identical suite against the same model API:
   facts with citations, rubric bookkeeping.
 
 The interviewer only ever talks to a hosted model through an
-OpenAI-compatible API (AvalAI, Liara, TensorGrid, or OpenAI). There is
+OpenAI-compatible API from any provider, configured in `.env`. There is
 no other way to run it: without an API key every command stops with
 setup instructions.
 
