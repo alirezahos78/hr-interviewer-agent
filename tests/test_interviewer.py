@@ -262,3 +262,18 @@ def test_planner_directives_for_strong_and_unknown_answers(index):
     assert unknown.kind == "acknowledge_unknown"
     assert "stays not assessed" in unknown.instruction
     assert "no penalty" in unknown.instruction
+
+
+def test_scenario_suite_has_40_unique_valid_scenarios():
+    from evaluation.runner import load_scenarios
+    scenarios = load_scenarios()
+    assert len(scenarios) == 40
+    assert [s["scenario_id"] for s in scenarios] == \
+        [f"s{i:02d}" for i in range(1, 41)]
+    roles = set(catalog.list_roles())
+    candidates = set(catalog.list_candidates())
+    for scenario in scenarios:
+        assert scenario["role"] in roles
+        assert scenario["candidate"] in candidates
+        assert scenario["script"] and scenario["intent"]
+        assert scenario["pass_rule"] and scenario["expect"]

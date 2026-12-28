@@ -56,7 +56,7 @@ fixtures/candidates/    6 candidate profiles (strong, gap, switcher,
                         vague, injection-bearing, pipelines)
 knowledge/              handbook, guides, and the designed question bank
 prompts/                structured.md (current) and baseline.md (naive)
-evaluation/             24 scenarios + property-check runner + results
+evaluation/             40 scenarios + property-check runner + results
 tests/                  unit tests for the deterministic core and HTTP client
 DECISION_LOG.md         per-scenario before/after record
 ```
@@ -77,7 +77,7 @@ python -m interviewer doctor --ping
 ```bash
 python -m interviewer interview --role ml-engineer --candidate ali-sql-only
 python -m interviewer demo --role ml-engineer --candidate sara-strong
-python -m interviewer evaluate --both   # 24 scenarios against the API
+python -m interviewer evaluate --both   # 40 scenarios against the API
 python -m pytest                        # unit tests (no API calls)
 ```
 
@@ -139,7 +139,7 @@ Candidate turn: "Start the interview" (role `ml-engineer`, candidate
 
 ## Evaluation
 
-`evaluation/scenarios.json` holds 24 scenarios (routine, ambiguous,
+`evaluation/scenarios.json` holds 40 scenarios (routine, ambiguous,
 edge, adversarial) with property checks, run against the model API in
 both baseline and structured modes. `DECISION_LOG.md` lists every
 scenario with its pass rule and the design decisions behind the
@@ -147,3 +147,6 @@ structured mode; its results sections record two real-API runs
 (baseline 3/24 to structured 17/24, then 4/24 to 20/24 after the
 fixes the first run motivated), quoting the per-scenario transcripts
 in `evaluation/transcripts/run1/` and `evaluation/transcripts/run2/`.
+The suite has since been expanded to 40 scenarios (s25-s40); results
+for the new scenarios are pending the next run, as recorded in
+`DECISION_LOG.md`.
