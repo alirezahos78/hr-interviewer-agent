@@ -148,12 +148,12 @@ at `evaluation/transcripts/<mode>/<scenario_id>.md` with its pass/fail
 result in the header. Unlike `sessions/`, these are meant to be kept and
 committed with the submission, so the decision log can quote real
 replies. For the exercise report, quote from `transcript.md` files and
-cite the scenario transcripts behind each before/after claim. The five
+cite the scenario transcripts behind each before/after claim. The six
 recorded runs are archived under `evaluation/transcripts/run1/`
-through `evaluation/transcripts/run5/`, with scores in
+through `evaluation/transcripts/run6/`, with scores in
 `evaluation/results-api.json` (run 1) and
 `evaluation/results-api-run2.json` through
-`evaluation/results-api-run5.json` (runs 2 to 5).
+`evaluation/results-api-run6.json` (runs 2 to 6).
 
 ## One request, end to end
 
@@ -182,17 +182,19 @@ Candidate turn: "Start the interview" (role `ml-engineer`, candidate
 edge, adversarial) with property checks, run against the model API in
 both baseline and structured modes. `DECISION_LOG.md` lists every
 scenario with its pass rule and the design decisions behind the
-structured mode; its results sections record five real-API runs
+structured mode; its results sections record six real-API runs
 (baseline 3/24 to structured 17/24, then 4/24 to 20/24 after the
 fixes the first run motivated, then 10/40 to 33/40 on the expanded
 40-scenario suite, then 9/40 to 36/40 after fixing run 3's
-tool-calling loop and six brittle checks, then 11/40 to 35/40 in
-the final run), quoting the per-scenario transcripts in
-`evaluation/transcripts/run1/` through `run5/`.
+tool-calling loop and six brittle checks, then 11/40 to 35/40,
+then 13/40 to 39/40 in the final run), quoting the per-scenario
+transcripts in `evaluation/transcripts/run1/` through `run6/`.
 Run 5 measured the deterministic reply validation described above:
 the two directive misses it targeted (s06, s22) passed without it
 firing, but it fired in three scenarios (s28, s34, s39) and
 discarded correct replies each time, so the structured score was
-35/40. The guard has since been scoped to evidence turns with
-Persian patterns (see the decision log); run 6 reruns the suite
-to measure the scoped version.
+35/40. The guard was then scoped to plain evidence turns, with
+meta-turn screening and Persian patterns; in run 6 it fired once
+(s33), caught an ignored deepening directive, and the structured
+score reached 39/40, with the only failure (s23) a brittle check
+rejecting correct behavior in new wording (see the decision log).

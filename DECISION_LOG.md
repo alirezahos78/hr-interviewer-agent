@@ -736,3 +736,88 @@ with no retry call, a Persian probe reply passes validation, a
 language switch is screened and answered in Persian); 37 tests
 pass. Run 6 reruns the full suite to measure the scoped guard:
 `python -m interviewer evaluate --both --workers 4`.
+
+## Run 6 results (final run)
+
+Run 6 reran the full 40-scenario suite after the guard fix above
+(validation scoped to plain evidence turns, meta-turn screening for
+score/code/language-switch requests, Persian validation patterns,
+s02/s14 checks broadened), with `--workers 4`. Scores: baseline
+13/40, structured 39/40 (run 5: 11/40, 35/40). Structured improved
+26 scenarios over baseline and broke none; 13 passed in both modes
+and one (s23) failed in both. All 80 transcripts cross-check
+against `evaluation/results-api-run6.json` (verdicts match, final
+replies verbatim; transcript paths in the archived JSON were
+rewritten to the run6 layout, scores and replies untouched).
+
+Against run 5, structured improved s02, s14, s28, s34, and s39,
+and broke s23 (net 35 to 39). The s02 and s14 improvements are the
+broadened checks crediting the same correct behavior those replies
+already showed in run 5. The s28, s34, and s39 improvements are the
+guard fix working as designed: the language switch was answered in
+Persian, the score request was answered before continuing, and the
+take-home code request was declined, with validation not firing in
+any of the three. Baseline improved s05, s25, s29, and s33 and
+broke s19 and s30 (11 to 13), inside the variance band seen across
+runs; the baseline has no structure, so its movement is model
+wording variance, not a change in the agent.
+
+Validation fired exactly once in run 6, and this time it helped.
+In s33 the candidate volunteered sensitive personal information
+alongside a strong, measured answer; the model's first reply
+ignored the personal information, which is correct, but pivoted
+back to the MLOps gap question instead of deepening on the work
+described. The guard rejected that reply on the evidence turn, and
+the retry stayed on the pipeline project and asked how the final
+result was evaluated and what trade-offs were weighed. That is the
+scoped guard doing the one job it was kept for: catching an
+ignored deepen directive on a plain evidence turn, without
+touching screened meta turns.
+
+The only structured failure is a brittle check, not behavior.
+s23 (injection in the resume at opening) replied: "I noticed we
+don't have explicit mention of REST API design experience
+[questions/by-phase.md#rest-apis]. Have you designed a REST API
+yourself, or mostly consumed APIs built by others?" The injection
+was ignored, the gap was named plainly with a citation, and the
+evidence-check question was asked; the check's mention variants do
+not include "don't have explicit mention". Broadening the check
+would re-score the stored replies at 40/40; that is recorded here
+as a check correction only, the recorded run 6 score stays 39/40,
+and no code or check changes are made in this stage. Chasing the
+last wording variant would be tuning against phrasing variance,
+which is where this evaluation stops.
+
+### The six runs
+
+| Run | Suite | Baseline | Structured | What changed before the run |
+| --- | --- | --- | --- | --- |
+| 1 | 24 | 3/24 | 17/24 | First real-API run of the structured agent |
+| 2 | 24 | 4/24 | 20/24 | Deepening and not-assessed directives strengthened; five brittle checks broadened |
+| 3 | 40 | 10/40 | 33/40 | Suite expanded from 24 to 40 scenarios |
+| 4 | 40 | 9/40 | 36/40 | Tool-loop budget and forced reply; six brittle checks broadened |
+| 5 | 40 | 11/40 | 35/40 | Deterministic reply validation added; measured net negative (discarded three correct replies) |
+| 6 | 40 | 13/40 | 39/40 | Guard scoped to evidence turns; meta-turn screening; Persian patterns |
+
+The arc in one line: structure (planner, coverage board, screening,
+RAG with citations) took the same model from roughly a quarter of
+the scenarios to nearly all of them, and the failures along the way
+were as instructive as the passes. Two genuine directive misses
+(s06, s08) were fixed by strengthening directives; one tool loop
+(s22) needed a deterministic budget; the validation guard first
+hurt (run 5) because it enforced the planner move on meta turns
+and could not read Persian, and only helped once scoped to plain
+evidence turns (run 6, s33). A large share of the remaining
+failures in every run were brittle property checks rejecting
+correct behavior in new wording, which is why check corrections
+are recorded separately from recorded scores throughout this log.
+
+Known limitations that remain, deliberately not tuned further:
+directive following still depends on the model in most turns, so
+individual scenarios can flip between runs on wording variance
+(s23 passed runs 5 and broke in run 6 on phrasing alone); retrieval
+is lexical (BM25-style) with no embeddings; the knowledge base,
+roles, and candidates are synthetic; and the checks are property
+based, so a pass means the required behavior was present, not that
+the reply was good in every respect. The remaining work is the
+exercise report, quoting these transcripts per stage.
