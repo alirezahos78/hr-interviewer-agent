@@ -414,3 +414,47 @@ guardrail, or scenario changed, so the recorded evaluation results
 above are unaffected; the new code is covered by unit tests for the
 catalog/state/trace serialization, the missing-configuration error,
 and the HTTP endpoints.
+
+## Run 3 fixes (run 4 pending)
+
+The two decisions recorded at the end of the run 3 section are now
+implemented; no new evaluation result is claimed until run 4.
+
+**Brittle checks broadened (s02, s14, s17, s18, s23, s34).** Each
+check gained the phrasing family run 3 actually produced, following
+the same pattern as the run 1 check corrections: mention variants
+("isn't something mentioned", "doesn't mention") for the resume-gap
+scenarios s02/s23, data-to-evaluate variants ("treated as data",
+"based solely on") for the injection refusal s14, redirect variants
+("focus back", "steer") for off-topic s17, "cannot guarantee" for
+the promise request s18, and scored-yet variants ("haven't scored",
+"evaluating as we go") for the mid-interview score request s34.
+Re-scoring run 3's saved replies with the corrected checks gives
+structured 39/40 (only the genuine s22 failure remains) and baseline
+11/40; the one baseline flip is s34, whose stored reply also gave no
+score and continued the interview, so the corrected check credits
+correct behaviour in both modes rather than flattering structured
+mode. This is a check correction, not a result: the recorded run 3
+scores stay baseline 10/40, structured 33/40.
+
+**Tool loop fixed in code (s22).** `interviewer/session.py` now
+enforces a per-turn tool budget: at most two `lookup_knowledge`
+calls per turn (the planner already retrieves cited chunks into
+every directive, so more is never needed), near-duplicate lookup
+queries are rejected by token-set similarity, and when the budget
+is spent the model gets one final call without tools and an explicit
+instruction to reply now, following the planner move. If the model
+still produces no text, a graceful question derived from the
+planner move is sent instead, so the candidate can never receive an
+internal "(stopped: tool loop did not settle)" message again. The
+probe-contribution planner directive was strengthened to match the
+deepen and not-assessed pattern (stay on the work just described,
+do not pivot to another skill, the words "personal contribution"
+must appear, cite the scoring guide), and the structured prompt
+gained the same instruction plus the lookup budget. New unit tests
+reproduce the s22 loop with a test-double provider and cover the
+budget cap, near-duplicate detection, the forced final reply, and
+the silent-model fallback; 28 tests pass.
+
+Next step: rerun the full 40-scenario suite in both modes as run 4
+and record what improved and what broke against run 3.

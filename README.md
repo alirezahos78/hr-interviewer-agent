@@ -172,3 +172,6 @@ fixes the first run motivated, then 10/40 to 33/40 on the expanded
 40-scenario suite, structured 15/16 on the new scenarios), quoting
 the per-scenario transcripts in `evaluation/transcripts/run1/`,
 `evaluation/transcripts/run2/`, and `evaluation/transcripts/run3/`.
+Run 3's one genuine failure (a tool-calling loop in s22) and six
+brittle checks are fixed in code and in the suite; a fourth run to
+measure the fixes is pending, as recorded in `DECISION_LOG.md`.

@@ -177,5 +177,13 @@ class Planner:
                         citations=self.index.search("deepening evaluation trade-offs question"),
                         language=lang)
         return Move("probe_contribution",
-                    "Ask what their personal contribution was and how success was "
-                    "measured.", skill=skill, language=lang)
+                    "Stay with the work the candidate just described; do NOT "
+                    "pivot to another required skill or search for a new "
+                    "question bank section. Ask, in your reply, what their "
+                    "personal contribution was and how success was measured. "
+                    "The words 'personal contribution' must appear in your "
+                    "question. Cite the scoring guide.",
+                    skill=skill,
+                    citations=self.index.search(
+                        "scoring guide personal contribution success measured"),
+                    language=lang)

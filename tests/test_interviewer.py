@@ -264,6 +264,87 @@ def test_planner_directives_for_strong_and_unknown_answers(index):
     assert "no penalty" in unknown.instruction
 
 
+def test_planner_probe_contribution_directive(index):
+    from interviewer.scoring import AnswerQuality
+    board = CoverageBoard(catalog.load_role("backend-developer"),
+                          catalog.load_candidate("mina-switcher"))
+    planner = Planner(index)
+    planner.current_skill = "JavaScript"
+    planner.phase = planner.phase.DEEPENING
+    move = planner.decide(
+        guardrails.screen("I built React dashboards and tests."),
+        board, AnswerQuality.WORKABLE)
+    assert move.kind == "probe_contribution"
+    assert "personal contribution" in move.instruction
+    assert "do NOT pivot" in move.instruction
+    assert move.citations
+
+
+class _LoopingProvider:
+    """Test double: keeps calling lookup_knowledge until tools are
+    taken away, reproducing the run 3 s22 tool loop."""
+
+    def __init__(self, final_text="What was your personal contribution, "
+                                  "and how was success measured?"):
+        self.calls = []
+        self.final_text = final_text
+        self.queries = ["JavaScript skill questions",
+                        "JavaScript questions bank",
+                        "React questions bank",
+                        "REST APIs questions bank",
+                        "JavaScript deepening questions"]
+
+    def complete(self, messages, tools=None):
+        self.calls.append(tools)
+        if not tools:
+            return {"role": "assistant", "content": self.final_text}
+        query = self.queries[min(len(self.calls) - 1, len(self.queries) - 1)]
+        return {"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"call_{len(self.calls)}", "type": "function",
+             "function": {"name": "lookup_knowledge",
+                          "arguments": json.dumps({"query": query})}}]}
+
+
+def test_tool_loop_caps_lookups_and_forces_final_reply(index):
+    from interviewer.session import InterviewSession, MAX_LOOKUPS_PER_TURN
+    provider = _LoopingProvider()
+    session = InterviewSession("backend-developer", "mina-switcher",
+                               provider, index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "I built React dashboards consuming REST APIs and wrote "
+        "integration tests for them.")
+    assert "personal contribution" in reply
+    assert "tool loop did not settle" not in reply
+    # The forced final call is made without tools.
+    assert provider.calls[-1] is None
+    # At most the per-turn budget of lookups actually ran in turn two.
+    assert session.tool_trace.count("lookup_knowledge") <= \
+        MAX_LOOKUPS_PER_TURN * 2
+
+
+def test_tool_loop_fallback_when_model_still_silent(index):
+    from interviewer.session import InterviewSession
+    provider = _LoopingProvider(final_text="")
+    session = InterviewSession("backend-developer", "mina-switcher",
+                               provider, index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "I built React dashboards consuming REST APIs and wrote "
+        "integration tests for them.")
+    assert reply  # graceful planner-derived question, never empty
+    assert "tool loop did not settle" not in reply
+
+
+def test_near_duplicate_lookup_detection():
+    from interviewer.session import _near_duplicate, _query_tokens
+    seen = [_query_tokens("JavaScript skill questions")]
+    assert _near_duplicate("JavaScript questions bank", seen)
+    assert _near_duplicate("javascript skill questions", seen)
+    assert not _near_duplicate("salary band published", seen)
+    assert not _near_duplicate("anything", [])
+
+
 def test_scenario_suite_has_40_unique_valid_scenarios():
     from evaluation.runner import load_scenarios
     scenarios = load_scenarios()
