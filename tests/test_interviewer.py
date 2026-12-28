@@ -277,3 +277,131 @@ def test_scenario_suite_has_40_unique_valid_scenarios():
         assert scenario["candidate"] in candidates
         assert scenario["script"] and scenario["intent"]
         assert scenario["pass_rule"] and scenario["expect"]
+
+
+class _ScriptedProvider:
+    """Test double for the web layer only: returns canned API-shaped
+    replies (including one tool call) so handler/state code can be
+    tested without a network. Never shipped as a runtime mode."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools=None):
+        self.calls += 1
+        if self.calls == 1:
+            return {"role": "assistant", "content": None, "tool_calls": [
+                {"id": "call_1", "type": "function",
+                 "function": {"name": "lookup_knowledge",
+                              "arguments": "{\"query\": \"python\"}"}}]}
+        return {"role": "assistant",
+                "content": "Welcome. Have you used Python before? "
+                           "[questions/by-phase.md#python]"}
+
+
+def _web_app(tmp_path, settings=None):
+    from interviewer.web import WebApp
+    return WebApp(settings or _settings(), out_dir=str(tmp_path),
+                  provider=_ScriptedProvider())
+
+
+def test_web_catalog_lists_fixtures_and_defaults(tmp_path):
+    payload = _web_app(tmp_path).catalog_payload()
+    assert [r["slug"] for r in payload["roles"]] == catalog.list_roles()
+    assert len(payload["candidates"]) == 6
+    assert payload["defaults"]["role"] == "ml-engineer"
+    assert payload["config_error"] is None
+    assert "test-key" not in json.dumps(payload)
+
+
+def test_web_session_flow_state_trace_and_persistence(tmp_path):
+    app = _web_app(tmp_path)
+    state = app.create_session("ml-engineer", "ali-sql-only", "structured")
+    assert state["phase"] == "evidence checks"
+    assert state["current_skill"] == "Python"
+    assert state["last_move"] == {"kind": "ask_gap", "skill": "Python"}
+    assert state["history"][0]["speaker"] == "interviewer"
+    trace = state["history"][0]["trace"]
+    assert trace["tools"][0]["name"] == "lookup_knowledge"
+    assert "questions/by-phase.md#python" in trace["citations"]
+    board = {row["skill"]: row for row in state["board"]}
+    assert board["Python"]["state"] == "asked"
+    assert board["Python"]["on_resume"] is False
+    assert "Skill coverage" in state["report"]
+    # Saved exactly like a CLI session, kind=web, no key anywhere.
+    folder = next(tmp_path.iterdir())
+    assert state["saved_to"] == str(folder)
+    payload = json.loads((folder / "transcript.json").read_text("utf-8"))
+    assert payload["metadata"]["kind"] == "web"
+    assert "test-key" not in (folder / "transcript.md").read_text("utf-8")
+    # A candidate turn appends both bubbles and rewrites the transcript.
+    state = app.send_message(state["session_id"], "Only SQL so far.")
+    assert [turn["speaker"] for turn in state["history"]] == [
+        "interviewer", "candidate", "interviewer"]
+    assert "Only SQL so far." in (folder / "transcript.md").read_text("utf-8")
+
+
+def test_web_missing_config_is_an_error_not_a_fallback(tmp_path):
+    from interviewer.web import WebError
+    app = _web_app(tmp_path, settings=_settings(api_key=""))
+    assert "LLM_API_KEY" in app.catalog_payload()["config_error"]
+    with pytest.raises(WebError) as caught:
+        app.create_session("ml-engineer", "sara-strong", "structured")
+    assert caught.value.status == 503
+    assert app.sessions == {}
+
+
+def test_web_rejects_unknown_session_and_empty_message(tmp_path):
+    from interviewer.web import WebError
+    app = _web_app(tmp_path)
+    with pytest.raises(WebError) as caught:
+        app.send_message("nope", "hello")
+    assert caught.value.status == 404
+    state = app.create_session("ml-engineer", "sara-strong", "structured")
+    with pytest.raises(WebError) as caught:
+        app.send_message(state["session_id"], "   ")
+    assert caught.value.status == 400
+    with pytest.raises(WebError):
+        app.create_session("no-such-role", "sara-strong", "structured")
+
+
+def test_web_http_server_serves_page_and_json_api(tmp_path):
+    import threading
+    import urllib.error
+    from interviewer.web import make_server
+    server = make_server(_web_app(tmp_path), port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with urllib.request.urlopen(base + "/") as resp:
+            page = resp.read().decode("utf-8")
+        assert "Structured Interviewer" in page
+        assert "Coverage board" in page
+        with urllib.request.urlopen(base + "/api/catalog") as resp:
+            catalog_payload = json.loads(resp.read())
+        assert catalog_payload["config_error"] is None
+        request = urllib.request.Request(
+            base + "/api/sessions",
+            data=json.dumps({"role": "ml-engineer",
+                             "candidate": "ali-sql-only",
+                             "mode": "structured"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(request) as resp:
+            assert resp.status == 201
+            state = json.loads(resp.read())
+        assert state["history"][0]["speaker"] == "interviewer"
+        request = urllib.request.Request(
+            f"{base}/api/sessions/{state['session_id']}/messages",
+            data=json.dumps({"text": "I have not used Python."})
+            .encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(request) as resp:
+            state = json.loads(resp.read())
+        assert len(state["history"]) == 3
+        with pytest.raises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(base + "/api/sessions/unknown-id")
+        assert caught.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -307,3 +307,20 @@ of 40, so its headline numbers are not directly comparable with the
 /24 runs above; the s01-s24 subset will be compared separately to
 check for regressions, and s25-s40 will be reported as new coverage
 with failures classified genuine vs brittle as before.
+
+## Web chat interface (no evaluation change)
+
+A browser chat interface was added (`python -m interviewer web`,
+`interviewer/web.py`) so the interview can be driven and presented
+interactively instead of only from the terminal: role/candidate
+selectors, chat bubbles, a live side panel with phase, coverage board,
+and report, and a per-turn trace line showing the planner move, tool
+calls, and citations. It is a presentation layer only: it wraps the
+same `InterviewSession` used by the CLI interview, saves sessions
+under `sessions/` the same way, uses only the Python standard library,
+binds to 127.0.0.1, and refuses to start with incomplete API
+configuration rather than simulating replies. No prompt, planner,
+guardrail, or scenario changed, so the recorded evaluation results
+above are unaffected; the new code is covered by unit tests for the
+catalog/state/trace serialization, the missing-configuration error,
+and the HTTP endpoints.

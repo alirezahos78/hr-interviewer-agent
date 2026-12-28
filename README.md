@@ -50,7 +50,8 @@ interviewer/            the agent package
   session.py            wires screening -> planner -> model -> tools
   transcript.py         saves session transcripts/reports to sessions/
   report.py             Markdown interview report from the coverage board
-  cli.py                subcommands: interview, demo, evaluate, doctor
+  web.py                browser chat interface (stdlib http.server)
+  cli.py                subcommands: interview, web, demo, evaluate, doctor
 fixtures/roles/         3 roles (ML engineer, backend, data engineer)
 fixtures/candidates/    6 candidate profiles (strong, gap, switcher,
                         vague, injection-bearing, pipelines)
@@ -75,6 +76,7 @@ python -m interviewer doctor --ping
 ## Run
 
 ```bash
+python -m interviewer web              # browser chat at http://127.0.0.1:8765/
 python -m interviewer interview --role ml-engineer --candidate ali-sql-only
 python -m interviewer demo --role ml-engineer --candidate sara-strong
 python -m interviewer evaluate --both   # 40 scenarios against the API
@@ -85,9 +87,29 @@ In the interactive interview, `/board` prints the coverage board,
 `/report` prints the generated report, and `/save` shows where the
 transcript is being saved.
 
+## Web chat interface
+
+`python -m interviewer web [--port 8765] [--role ...] [--candidate ...]`
+serves a single-page chat UI on localhost (127.0.0.1 only, standard
+library only, no extra dependencies). Pick a role and candidate, start
+the interview, and answer as the candidate in the chat pane. The side
+panel shows the live interview state next to the conversation: current
+phase and skill, the coverage board (state, score, latest evidence per
+skill), and the generated report, which opens automatically at
+wrap-up. Under each interviewer message a trace line shows the planner
+move, any tool calls (`lookup_knowledge`, `note_assessment`), and the
+retrieved citations, so the deterministic core's decisions stay visible
+while chatting. A "New session" button starts over with the selected
+role and candidate. Web sessions run through the exact same session
+machinery as the CLI interview and are saved under `sessions/` the
+same way; with incomplete API configuration the page shows the setup
+error and refuses to start instead of simulating replies. The server
+assumes a single local user and has no authentication, which is why it
+binds to localhost only.
+
 ## Where chats and reports are saved
 
-Every `interview` and `demo` run creates a timestamped folder under
+Every `interview`, `web`, and `demo` run creates a timestamped folder under
 `sessions/` in the project (override with `--out-dir <folder>`):
 
 ```

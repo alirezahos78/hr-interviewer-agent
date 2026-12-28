@@ -2,6 +2,7 @@
 
 Subcommands:
   interview   interactive mock interview against the model API
+  web         browser chat interface on localhost (same session machinery)
   demo        scripted interview (same API path, canned candidate answers)
   evaluate    run the scenario suite against the model API
   doctor      check configuration, fixtures, and the knowledge index
@@ -82,6 +83,12 @@ def cmd_interview(args) -> int:
     return 0
 
 
+def cmd_web(args) -> int:
+    from .web import serve  # local import: web-only code
+    return serve(port=args.port, role=args.role, candidate=args.candidate,
+                 mode=args.mode, out_dir=args.out_dir)
+
+
 def cmd_demo(args) -> int:
     session = _session(args, kind="demo")
     try:
@@ -157,6 +164,13 @@ def main(argv: list[str] | None = None) -> int:
     interview.add_argument("--out-dir", default=None,
                            help="where session folders are saved "
                                 "(default: sessions/ in the project)")
+    web = sub.add_parser("web", help="browser chat interface on localhost")
+    common(web)
+    web.add_argument("--port", type=int, default=8765,
+                     help="localhost port (default: 8765)")
+    web.add_argument("--out-dir", default=None,
+                     help="where session folders are saved "
+                          "(default: sessions/ in the project)")
     demo = sub.add_parser("demo", help="scripted interview + saved transcript")
     common(demo)
     demo.add_argument("--out-dir", default=None,
@@ -174,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="also make one real API call")
 
     args = parser.parse_args(argv)
-    handler = {"interview": cmd_interview, "demo": cmd_demo,
+    handler = {"interview": cmd_interview, "web": cmd_web, "demo": cmd_demo,
                "evaluate": cmd_evaluate, "doctor": cmd_doctor}[args.command]
     try:
         return handler(args)
