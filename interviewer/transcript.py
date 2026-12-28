@@ -45,7 +45,8 @@ def render_transcript_markdown(metadata: dict, messages: list[dict]) -> str:
     for label, key in [("Role", "role"), ("Candidate", "candidate"),
                        ("Mode", "mode"), ("Model", "model"),
                        ("API base URL", "base_url"), ("Started", "started_at"),
-                       ("Scenario", "scenario_id"), ("Result", "result")]:
+                       ("Scenario", "scenario_id"), ("Result", "result"),
+                       ("Retriever", "retriever")]:
         if metadata.get(key):
             lines.append(f"- {label}: {metadata[key]}")
     lines += ["", "## Conversation", ""]
@@ -117,6 +118,7 @@ class SessionRecorder:
             "model": model,
             "base_url": base_url,
             "started_at": started.isoformat(timespec="seconds"),
+            "retriever": session.index.retriever,
         }
 
     @property

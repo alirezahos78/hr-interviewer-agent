@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 from . import catalog
+from .knowledge import build_index
 from .provider import ChatProvider, OpenAICompatibleProvider
 from .session import InterviewSession
 from .settings import Settings, load_settings
@@ -68,6 +69,7 @@ class WebApp:
         # builds the real API provider. There is no offline mode.
         self._provider = provider
         self.sessions: dict[str, _WebSession] = {}
+        self._shared_index = None
         self._sessions_lock = threading.Lock()
         try:
             settings.require_key()
@@ -100,6 +102,15 @@ class WebApp:
     def _new_provider(self) -> ChatProvider:
         return self._provider or OpenAICompatibleProvider(self.settings)
 
+    def _index(self):
+        # Built once and shared: with embeddings configured this embeds
+        # the knowledge chunks a single time (disk-cached after that),
+        # not once per web session.
+        if self._shared_index is None:
+            self._shared_index = build_index(self.settings,
+                                             self._new_provider())
+        return self._shared_index
+
     def create_session(self, role: str, candidate: str, mode: str) -> dict:
         if self.config_error:
             raise WebError(503, self.config_error)
@@ -109,8 +120,12 @@ class WebApp:
             raise WebError(400, f"unknown candidate '{candidate}'")
         if mode not in ("structured", "baseline"):
             raise WebError(400, f"unknown mode '{mode}'")
+        try:
+            index = self._index()
+        except RuntimeError as error:  # embedding API unreachable etc.
+            raise WebError(502, str(error)) from None
         session = InterviewSession(role, candidate, self._new_provider(),
-                                   mode=mode)
+                                   mode=mode, index=index)
         session.attach_recorder(SessionRecorder(
             session, out_dir=self.out_dir, model=self.settings.model,
             base_url=self.settings.base_url, kind="web"))
@@ -176,6 +191,7 @@ class WebApp:
             "tools": tools,
             "citations": sorted(set(citations)),
             "validation": list(getattr(session, "last_validation", [])),
+            "retriever": session.index.retriever,
         }
 
     def state_payload(self, session_id: str) -> dict:
@@ -472,6 +488,8 @@ function traceLine(trace) {
     parts.push("tool: " + tool.name + " " + tool.arguments);
   for (const citation of trace.citations || [])
     parts.push("[" + citation + "]");
+  if (trace.retriever && trace.retriever !== "bm25")
+    parts.push("retriever: " + trace.retriever);
   for (const event of trace.validation || [])
     parts.push("validation: " + event);
   if (!parts.length) return null;

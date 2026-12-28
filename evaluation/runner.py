@@ -77,6 +77,7 @@ def write_scenario_transcript(session, scenario: dict, mode: str,
         "candidate_name": session.candidate.name,
         "mode": mode, "model": model, "base_url": base_url,
         "scenario_id": scenario["scenario_id"], "result": result,
+        "retriever": session.index.retriever,
     }
     path = folder / f"{scenario['scenario_id']}.md"
     path.write_text(render_transcript_markdown(metadata, session.messages),
@@ -104,6 +105,7 @@ def _run_scenario(scenario: dict, mode: str, provider, index: KnowledgeIndex,
             "detail": detail, "reply": reply,
             "tools_used": list(session.tool_trace),
             "validation": list(session.validation_trace),
+            "retriever": index.retriever,
             "transcript": str(transcript.relative_to(PROJECT_ROOT))
             if transcript.is_relative_to(PROJECT_ROOT)
             else str(transcript)}
@@ -111,7 +113,8 @@ def _run_scenario(scenario: dict, mode: str, provider, index: KnowledgeIndex,
 
 def run_suite(mode: str, provider, transcripts_dir: Path | None = None,
               model: str = "", base_url: str = "",
-              workers: int = 1) -> list[dict]:
+              workers: int = 1,
+              index: KnowledgeIndex | None = None) -> list[dict]:
     """Run every scenario; workers > 1 runs scenarios concurrently.
 
     Scenarios are independent (own session, own transcript file; the
@@ -122,7 +125,9 @@ def run_suite(mode: str, provider, transcripts_dir: Path | None = None,
     """
     if workers < 1:
         raise ValueError("workers must be at least 1")
-    index = KnowledgeIndex()  # build once, share across scenarios
+    # Build once, share across scenarios (and modes, when the caller
+    # passes one index: chunk embeddings are computed a single time).
+    index = index or KnowledgeIndex()
     scenarios = load_scenarios()
     if workers == 1:
         return [_run_scenario(scenario, mode, provider, index,

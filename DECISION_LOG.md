@@ -821,3 +821,54 @@ roles, and candidates are synthetic; and the checks are property
 based, so a pass means the required behavior was present, not that
 the reply was good in every respect. The remaining work is the
 exercise report, quoting these transcripts per stage.
+
+## Embedding hybrid retrieval (added after run 6; run 7 pending)
+
+Run 6 closed the evaluation arc at 39/40 with one documented
+limitation left standing: retrieval was lexical (BM25-style) with no
+embeddings, so a paraphrased query ("remuneration" for the salary
+band, a Persian question against English handbook chunks) can score
+the right chunk at zero. This stage adds optional embedding-based
+hybrid retrieval to measure whether semantics helps on top of the
+structure, without disturbing the measured baseline:
+
+- Configuration is one optional variable, `EMBEDDING_MODEL`, in the
+  same generic `.env` block. It uses the same base URL and API key as
+  chat and calls the OpenAI-compatible `POST /embeddings` endpoint,
+  so any provider serving both chat and embeddings works and no
+  provider name enters the code or docs. Unset (the default) means
+  BM25-only retrieval, byte-for-byte the ranking runs 1-6 measured.
+- When set, the 33 knowledge chunks are embedded once at index build
+  in a single batch request and cached on disk under `.cache/`
+  (gitignored), keyed by embedding model and chunk content hash, so
+  later runs embed only queries and editing one knowledge file
+  re-embeds only the chunks that changed. Each query is embedded and
+  ranking blends max-normalized BM25 with cosine similarity clipped
+  to [0, 1], half and half. Equal weights keep exact-term grounding
+  (planner queries name skills and handbook topics) while letting
+  semantic similarity surface chunks BM25 scores at zero. Rank fusion
+  was considered and rejected: with 33 chunks most BM25 scores are
+  zero, so ranks below the top few are arbitrary.
+- Failure is loud, never a silent fallback. If `EMBEDDING_MODEL` is
+  set and the embedding call fails, startup (or `doctor --ping`)
+  stops with the provider's error. Silently degrading to BM25 would
+  let an evaluation run compare a different retriever than the one
+  recorded, which is exactly the kind of quiet change this log
+  exists to prevent. `doctor` reports the configured retriever, and
+  transcripts, evaluation result rows, and the web trace record
+  which retriever produced them.
+- Tests cover the seam with a keyword-vector embedder double: hybrid
+  ranking surfaces a semantic match BM25 cannot see, the disk cache
+  avoids re-embedding chunks on the second build, unset keeps BM25
+  results identical, a broken embedder fails at index build, and the
+  provider posts to `/embeddings` and restores input order. 42 unit
+  tests pass.
+
+Run 7 is pending: the same 40 scenarios with `EMBEDDING_MODEL` set,
+compared against run 6 (13/40 baseline, 39/40 structured). The
+expectation is modest - the planner's queries are already keyword
+shaped, so the gain, if any, should show in paraphrase and Persian
+turns rather than the headline score - and a flat or negative result
+will be recorded as measured, like the run 5 guard. The Persian
+exercise report describes BM25-only retrieval and will need an
+update after run 7, whichever way the numbers go.

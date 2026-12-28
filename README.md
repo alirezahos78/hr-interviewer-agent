@@ -34,6 +34,10 @@ Capabilities beyond a plain chat loop:
   the coverage board, with open questions and no hire recommendation.
 - **Cited retrieval:** heading-sized chunks, BM25-style ranking, and
   citations like `[questions/by-phase.md#python]` in replies.
+  Optional hybrid retrieval: set `EMBEDDING_MODEL` and ranking blends
+  normalized BM25 with embedding cosine similarity (same base URL and
+  key, OpenAI-compatible `/embeddings`), catching paraphrases lexical
+  ranking misses; chunk embeddings are cached under `.cache/`.
 - **Directive validation:** replies to the two follow-up moves the
   model most often ignores (deepen, probe personal contribution)
   are checked in code for the move's required content, in English
@@ -53,7 +57,7 @@ interviewer/            the agent package
   provider.py           ChatProvider interface + OpenAI-compatible client
   domain.py             Role, Candidate, CoverageBoard
   catalog.py            loads fixtures (one JSON per role / candidate)
-  knowledge.py          chunking + BM25-style retrieval with citations
+  knowledge.py          chunking + BM25/hybrid retrieval with citations
   guardrails.py         inbound screening (policy, injection, language)
   scoring.py            answer classification + rubric bookkeeping
   planner.py            interview state machine; decides each move
@@ -82,6 +86,21 @@ the base URL, model name, and API key from your provider:
 cp .env.example .env   # then set LLM_BASE_URL, LLM_MODEL, LLM_API_KEY
 python -m interviewer doctor --ping
 ```
+
+Optional: also set `EMBEDDING_MODEL` in `.env` to an embedding model
+your provider serves on the same base URL and key (it must expose an
+OpenAI-compatible `POST /embeddings` endpoint). Retrieval then becomes
+hybrid: the 33 knowledge chunks are embedded once at startup (cached
+on disk under `.cache/`, keyed by model and chunk content, so later
+runs embed only queries), and each query blends max-normalized BM25
+with embedding cosine similarity, half and half. Leave
+`EMBEDDING_MODEL` empty for BM25-only retrieval, exactly as before.
+If it is set but the embedding call fails, the agent stops with a
+clear error instead of silently falling back to BM25, so evaluation
+runs never compare different retrievers without saying so; `doctor`
+reports the configured retriever and `doctor --ping` tests the
+embeddings endpoint too. Transcripts, evaluation results, and the web
+trace record which retriever produced each run.
 
 ## Run
 

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from . import catalog
-from .knowledge import KnowledgeIndex
+from .knowledge import KnowledgeIndex, build_index
 from .provider import OpenAICompatibleProvider
 from .session import InterviewSession
 from .settings import load_settings
@@ -34,8 +34,10 @@ DEMO_SCRIPT = [
 def _session(args, kind: str) -> InterviewSession:
     settings = load_settings()
     settings.require_key()
-    session = InterviewSession(args.role, args.candidate,
-                               OpenAICompatibleProvider(settings), mode=args.mode)
+    provider = OpenAICompatibleProvider(settings)
+    session = InterviewSession(args.role, args.candidate, provider,
+                               mode=args.mode,
+                               index=build_index(settings, provider))
     session.attach_recorder(SessionRecorder(
         session, out_dir=args.out_dir, model=settings.model,
         base_url=settings.base_url, kind=kind))
@@ -115,9 +117,11 @@ def cmd_evaluate(args) -> int:
     settings.require_key()
     provider = OpenAICompatibleProvider(settings)
     modes = ["baseline", "structured"] if args.both else [args.mode]
+    index = build_index(settings, provider)
+    print(f"retriever: {index.retriever}")
     results = {mode: run_suite(mode, provider, model=settings.model,
                                 base_url=settings.base_url,
-                                workers=args.workers)
+                                workers=args.workers, index=index)
                for mode in modes}
     for mode, rows in results.items():
         passed = sum(r["passed"] for r in rows)
@@ -139,15 +143,29 @@ def cmd_doctor(args) -> int:
     print(f"api key: {settings.masked_key()}")
     print(f"roles: {', '.join(catalog.list_roles())}")
     print(f"candidates: {', '.join(catalog.list_candidates())}")
+    if settings.embeddings_enabled:
+        print(f"embedding model: {settings.embedding_model} "
+              "(hybrid BM25 + embedding retrieval)")
+    else:
+        print("embedding model: (not set; BM25-only retrieval)")
     index = KnowledgeIndex()
     print(f"knowledge chunks indexed: {len(index.chunks)}")
     for hit in index.search("salary band", limit=1):
-        print(f"sample retrieval: [{hit.chunk.citation}] score={hit.score:.2f}")
+        print(f"sample BM25 retrieval: [{hit.chunk.citation}] "
+              f"score={hit.score:.2f}")
     if args.ping:
         settings.require_key()
         provider = OpenAICompatibleProvider(settings)
         reply = provider.complete([{"role": "user", "content": "Reply with: pong"}])
         print(f"API ping reply: {reply.get('content')!r}")
+        if settings.embeddings_enabled:
+            vector = provider.embed(["salary band"])[0]
+            print(f"embedding ping: {len(vector)} dimensions "
+                  f"from {settings.embedding_model}")
+            hybrid = build_index(settings, provider)
+            for hit in hybrid.search("salary band", limit=1):
+                print(f"sample hybrid retrieval: [{hit.chunk.citation}] "
+                      f"score={hit.score:.2f}")
     return 0
 
 

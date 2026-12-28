@@ -727,3 +727,124 @@ def test_web_http_server_serves_page_and_json_api(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# -- optional embedding hybrid retrieval ----------------------------------
+# The embedder double maps texts to fixed vectors by keyword, so the
+# semantic signal is deterministic: "compensation/remuneration" texts
+# point one way, everything else another. No model is simulated; only
+# the embedding transport seam is doubled, like the HTTP tests above.
+
+class _KeywordEmbedder:
+    def __init__(self):
+        self.calls: list[list[str]] = []
+
+    def embed(self, texts):
+        self.calls.append(list(texts))
+        vectors = []
+        for text in texts:
+            lowered = text.lower()
+            if "compensation" in lowered or "remuneration" in lowered:
+                vectors.append([1.0, 0.0])
+            else:
+                vectors.append([0.0, 1.0])
+        return vectors
+
+
+def _pay_knowledge(tmp_path):
+    (tmp_path / "pay.md").write_text(
+        "# Pay\n\n"
+        "## Compensation\n\n"
+        "Compensation is reviewed yearly against market data.\n\n"
+        "## Salary mention\n\n"
+        "One salary note lives here.\n\n"
+        "## Salary salary salary\n\n"
+        + "salary " * 12 + "\n",
+        encoding="utf-8")
+    return tmp_path
+
+
+def test_hybrid_retrieval_surfaces_semantic_match(tmp_path):
+    root = _pay_knowledge(tmp_path)
+    bm25_hits = KnowledgeIndex(root).search("salary", limit=3)
+    # Lexically, the compensation chunk never mentions "salary".
+    assert all("compensation" not in hit.chunk.citation
+               for hit in bm25_hits)
+
+    embedder = _KeywordEmbedder()
+    hybrid = KnowledgeIndex(root, embedder=embedder,
+                            embedding_model="test-embedding",
+                            cache_dir=tmp_path / "cache")
+    assert hybrid.retriever == "hybrid (BM25 + embeddings: test-embedding)"
+    # Chunks embedded once, in a single batch request at index build.
+    assert len(embedder.calls) == 1 and len(embedder.calls[0]) == 3
+
+    hits = hybrid.search("remuneration salary", limit=3)
+    citations = [hit.chunk.citation for hit in hits]
+    # The semantic match now outranks the chunk that only mentions
+    # salary once, which BM25 alone ranked above it (it was absent).
+    assert citations.index("pay.md#compensation") < \
+        citations.index("pay.md#salary-mention")
+
+
+def test_embedding_cache_avoids_reembedding_chunks(tmp_path):
+    root = _pay_knowledge(tmp_path)
+    cache_dir = tmp_path / "cache"
+    first = _KeywordEmbedder()
+    KnowledgeIndex(root, embedder=first, embedding_model="test-embedding",
+                   cache_dir=cache_dir)
+    assert len(first.calls) == 1
+
+    second = _KeywordEmbedder()
+    index = KnowledgeIndex(root, embedder=second,
+                           embedding_model="test-embedding",
+                           cache_dir=cache_dir)
+    assert second.calls == []  # all chunk vectors came from disk cache
+    index.search("remuneration", limit=1)
+    assert second.calls == [["remuneration"]]  # only the query embeds
+
+
+def test_unset_embedding_model_keeps_bm25_only(index):
+    from interviewer.knowledge import build_index
+    settings = _settings()
+    assert not settings.embeddings_enabled
+    built = build_index(settings, provider=None)
+    assert built.retriever == "bm25"
+    assert [h.chunk.citation for h in built.search("salary band")] == \
+        [h.chunk.citation for h in index.search("salary band")]
+
+
+def test_embedding_failure_is_loud_not_a_silent_fallback(tmp_path):
+    class _BrokenEmbedder:
+        def embed(self, texts):
+            raise RuntimeError("embedding API returned HTTP 404: no model")
+
+    with pytest.raises(RuntimeError, match="embedding API"):
+        KnowledgeIndex(_pay_knowledge(tmp_path), embedder=_BrokenEmbedder(),
+                       embedding_model="missing-model",
+                       cache_dir=tmp_path / "cache")
+
+
+def test_provider_embed_posts_to_embeddings_endpoint(monkeypatch):
+    settings = Settings(base_url="https://api.provider.test/v1",
+                        api_key="sk-test-1234", model="test-model",
+                        timeout_seconds=5, mode="structured",
+                        embedding_model="test-embedding")
+    captured = {}
+
+    def mocked_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        body = {"data": [{"index": 1, "embedding": [0.0, 1.0]},
+                         {"index": 0, "embedding": [1.0, 0.0]}]}
+        return io.BytesIO(json.dumps(body).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", mocked_urlopen)
+    vectors = OpenAICompatibleProvider(settings).embed(["a", "b"])
+    assert captured["url"].endswith("/v1/embeddings")
+    assert captured["body"] == {"model": "test-embedding",
+                                "input": ["a", "b"]}
+    assert vectors == [[1.0, 0.0], [0.0, 1.0]]  # restored to input order
+
+    with pytest.raises(RuntimeError, match="EMBEDDING_MODEL"):
+        OpenAICompatibleProvider(_settings()).embed(["a"])

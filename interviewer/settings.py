@@ -14,6 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PLACEHOLDER_KEYS = {"", "your-api-key-here", "your-key-here", "..."}
 PLACEHOLDER_URLS = {"", "https://api.example.com/v1"}
 PLACEHOLDER_MODELS = {"", "your-model-name"}
+PLACEHOLDER_EMBEDDING_MODELS = {"", "your-embedding-model"}
 
 
 def _read_dotenv(path: Path) -> None:
@@ -35,6 +36,13 @@ class Settings:
     model: str
     timeout_seconds: float
     mode: str  # "structured" (current design) or "baseline" (naive, for evals)
+    # Optional: when set, retrieval is hybrid (BM25 + embedding cosine
+    # similarity) through the same base URL and key; empty = BM25 only.
+    embedding_model: str = ""
+
+    @property
+    def embeddings_enabled(self) -> bool:
+        return self.embedding_model not in PLACEHOLDER_EMBEDDING_MODELS
 
     @property
     def has_key(self) -> bool:
@@ -72,4 +80,5 @@ def load_settings() -> Settings:
         model=os.getenv("LLM_MODEL", ""),
         timeout_seconds=float(os.getenv("LLM_TIMEOUT", "60")),
         mode=os.getenv("INTERVIEW_MODE", "structured"),
+        embedding_model=os.getenv("EMBEDDING_MODEL", "").strip(),
     )
