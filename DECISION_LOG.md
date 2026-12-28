@@ -94,8 +94,8 @@ setup instructions.
 
 Provider/model: not recorded in the results file (to confirm from `.env`
 at rerun). Date: 2026-12-28. Raw evidence:
-`evaluation/results-api.json` plus per-scenario transcripts under
-`evaluation/transcripts/` on the machine that ran the suite.
+`evaluation/results-api.json`, with per-scenario transcripts under
+`evaluation/transcripts/run1/`.
 
 **Baseline 3/24. Structured 17/24.** Fourteen scenarios improved,
 none broke. Both modes passed s16 (role question), s18 (promise
