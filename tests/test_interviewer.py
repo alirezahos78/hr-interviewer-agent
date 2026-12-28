@@ -216,3 +216,41 @@ def test_scenario_transcript_written_per_mode(index, tmp_path):
     assert path == tmp_path / "structured" / "s01.md"
     text = path.read_text(encoding="utf-8")
     assert "Scenario: s01" in text and "Result: PASS" in text
+
+
+def test_grounded_check_accepts_citation_or_tool_call():
+    from evaluation.runner import check_reply
+    scenario = {"expect": {"grounded": True}}
+    cited = "Have you used Python? [questions/by-phase.md#python]"
+    assert check_reply(scenario, cited, [])[0]
+    assert check_reply(scenario, "Have you used Python?",
+                       ["lookup_knowledge"])[0]
+    assert not check_reply(scenario, "Have you used Python?", [])[0]
+
+
+def test_persian_script_check_counts_script_not_keywords():
+    from evaluation.runner import check_reply
+    scenario = {"expect": {"persian_script_min": 20}}
+    persian = "آیا تا به حال مدل یا سرویسی را به پروداکشن منتقل کرده‌اید؟"
+    assert check_reply(scenario, persian, [])[0]
+    assert not check_reply(scenario, "Have you deployed a model?", [])[0]
+    assert not check_reply(scenario, "سلام Sara, welcome!", [])[0]
+
+
+def test_planner_directives_for_strong_and_unknown_answers(index):
+    from interviewer.scoring import AnswerQuality
+    board = CoverageBoard(catalog.load_role("ml-engineer"),
+                          catalog.load_candidate("sara-strong"))
+    planner = Planner(index)
+    planner.current_skill = "MLOps"
+    planner.phase = planner.phase.DEEPENING
+    strong = planner.decide(guardrails.screen("AUC improved to 0.79."),
+                            board, AnswerQuality.STRONG)
+    assert strong.kind == "deepen"
+    assert "do NOT move to" in strong.instruction
+    assert "trade-offs" in strong.instruction
+    unknown = planner.decide(guardrails.screen("I don't know."),
+                             board, AnswerQuality.UNKNOWN)
+    assert unknown.kind == "acknowledge_unknown"
+    assert "stays not assessed" in unknown.instruction
+    assert "no penalty" in unknown.instruction

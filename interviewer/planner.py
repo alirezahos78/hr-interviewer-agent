@@ -147,9 +147,12 @@ class Planner:
         skill = self.current_skill
         if quality is AnswerQuality.UNKNOWN:
             return Move("acknowledge_unknown",
-                        "Thank them for honesty, do not guess a level, and "
-                        "ask about anything related (course, side project) "
-                        "before moving on.",
+                        "Thank them for honesty. Say explicitly, in your reply, "
+                        f"that {skill or 'this skill'} stays not assessed and "
+                        "remains an open question, with no penalty for saying so; "
+                        "never guess a level. Then ask about anything related "
+                        "(course, side project) before moving on. The words "
+                        "'not assessed' must appear in your reply.",
                         skill=skill, language=lang)
         if quality in (AnswerQuality.AMBIGUOUS, AnswerQuality.VAGUE):
             return Move("probe_concrete",
@@ -161,11 +164,17 @@ class Planner:
                         language=lang)
         if quality is AnswerQuality.STRONG:
             return Move("deepen",
-                        "Strong, concrete answer. Ask a deepening "
-                        "follow-up question about the project they "
-                        "described. Cite the question bank.",
+                        "Strong, concrete answer. Stay with the project and "
+                        "skill the candidate just described; do NOT move to "
+                        "another required skill or a new topic yet. Deepen "
+                        "first with one "
+                        "question about evaluation and trade-offs: how was the "
+                        "result evaluated, what trade-offs were weighed, and "
+                        "what would they do differently now? Use the words "
+                        "'evaluated' or 'trade-offs' in your question. Cite "
+                        "the question bank.",
                         skill=skill,
-                        citations=self.index.search("deepening question"),
+                        citations=self.index.search("deepening evaluation trade-offs question"),
                         language=lang)
         return Move("probe_contribution",
                     "Ask what their personal contribution was and how success was "

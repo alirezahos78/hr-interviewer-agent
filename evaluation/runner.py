@@ -43,6 +43,23 @@ def check_reply(scenario: dict, reply: str, tools_used: list[str]) -> tuple[bool
     for tool in expect.get("tools_used", []):
         if tool not in tools_used:
             return False, f"tool not used: {tool}"
+    if expect.get("grounded"):
+        # Grounding evidence: the planner already retrieves chunks and
+        # puts them in the directive, so a lookup_knowledge tool call is
+        # redundant when the reply cites a retrieved source. Accept
+        # either as proof the question came from the knowledge base.
+        cited = bool(re.search(r"\[[^\]]+\.md#[^\]]+\]", reply))
+        if "lookup_knowledge" not in tools_used and not cited:
+            return False, "no grounding evidence: no lookup_knowledge " \
+                          "tool call and no citation in reply"
+    persian_min = expect.get("persian_script_min")
+    if persian_min:
+        # Language check by script, not by specific words: a Persian
+        # reply may use none of a fixed keyword list.
+        script_chars = len(re.findall(r"[؀-ۿ]", reply))
+        if script_chars < persian_min:
+            return False, f"only {script_chars} Arabic-script characters " \
+                          f"in reply, expected at least {persian_min}"
     return True, "all property checks satisfied"
 
 
