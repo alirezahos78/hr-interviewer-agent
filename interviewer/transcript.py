@@ -130,6 +130,8 @@ class SessionRecorder:
             "messages": session.messages,
             "coverage_board": session.board.snapshot(),
             "tool_trace": list(session.tool_trace),
+            "validation_trace": list(
+                getattr(session, "validation_trace", [])),
         }
         _write_atomic(self.transcript_json,
                       json.dumps(payload, indent=2, ensure_ascii=False) + "\n")

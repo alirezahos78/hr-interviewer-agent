@@ -50,6 +50,54 @@ MAX_LOOKUPS_PER_TURN = 2
 MAX_TOOL_ROUNDS = 6
 
 
+# Deterministic reply validation for the two planner moves the model
+# most often ignores (run 4: s06 deepen, s22 probe_contribution - the
+# planner chose correctly, the reply pivoted back to a gap question).
+# Prompt wording was strengthened twice with partial effect, so the
+# check now lives in code: a reply to one of these moves must carry
+# the move's required content, or it is retried once with an explicit
+# correction and then replaced by a planner-derived question. The
+# patterns describe the move's semantics (evaluation/trade-off
+# content; the candidate's own part in the work), not any scenario's
+# wording, and a valid reply costs no extra API call.
+MOVE_CONTENT_PATTERNS = {
+    "deepen": (
+        r"evaluat\w*", r"trade-?offs?", r"how (?:was|did you|were).{0,40}"
+        r"(?:measur|assess|validat)\w*", r"success (?:metric|criteria)",
+        r"do differently", r"compared (?:to|with|against)",
+    ),
+    "probe_contribution": (
+        r"personal contribution", r"your (?:own )?(?:contribution|role|part)",
+        r"you personally", r"what part did you", r"your part in",
+        r"contribution to (?:that|the|this)",
+    ),
+}
+
+MOVE_CORRECTIONS = {
+    "deepen": "Stay with the project the candidate just described and "
+              "ask one deepening question about how the result was "
+              "evaluated and what trade-offs were weighed. Do not "
+              "move to another skill or topic.",
+    "probe_contribution": "Stay with the work the candidate just "
+                          "described and ask what their personal "
+                          "contribution was and how success was "
+                          "measured. Do not pivot to another skill.",
+}
+
+
+def reply_satisfies_move(move_kind: str | None, reply: str) -> bool:
+    """True when a reply carries the planner move's required content.
+
+    Only deepen/probe_contribution are validated; every other move
+    (and baseline mode, which has no move) always passes.
+    """
+    patterns = MOVE_CONTENT_PATTERNS.get(move_kind or "")
+    if not patterns:
+        return True
+    lowered = (reply or "").lower()
+    return any(re.search(pattern, lowered) for pattern in patterns)
+
+
 def _query_tokens(query: str) -> frozenset:
     return frozenset(re.findall(r"[a-z0-9]+", query.lower()))
 
@@ -89,6 +137,10 @@ class InterviewSession:
         self.planner = Planner(self.index)
         self.messages: list[dict] = [{"role": "system", "content": self._system_text()}]
         self.tool_trace: list[str] = []
+        # Reply-validation events, e.g. "deepen:missing->retry-ok";
+        # last_validation holds only the most recent turn's events.
+        self.validation_trace: list[str] = []
+        self.last_validation: list[str] = []
         self.last_move: Move | None = None
         self.recorder = None  # SessionRecorder, attached by the CLI
 
@@ -138,6 +190,11 @@ class InterviewSession:
             self._persist()
 
     def _turn(self, candidate_text: str, echo_tools: bool = False) -> str:
+        self.last_validation = []
+        reply = self._model_turn(candidate_text, echo_tools)
+        return self._validate_reply(reply)
+
+    def _model_turn(self, candidate_text: str, echo_tools: bool = False) -> str:
         if self.mode == "structured":
             screening = guardrails.screen(candidate_text)
             quality = None
@@ -197,6 +254,50 @@ class InterviewSession:
                 return self._force_final_reply()
         return self._force_final_reply()
 
+    def _validate_reply(self, reply: str) -> str:
+        """Deterministic guard for deepen/probe_contribution moves.
+
+        A reply missing the move's required content is retried once
+        (no tools) with an explicit correction; if the retry also
+        misses, the candidate gets the planner-derived fallback
+        question instead, so the move the planner chose is the move
+        the candidate actually hears. Every step is recorded in the
+        validation trace and in the message history, so transcripts
+        show exactly what happened. Valid replies pass through with
+        no extra API call.
+        """
+        move = self.last_move if self.mode == "structured" else None
+        if move is None or reply_satisfies_move(move.kind, reply):
+            return reply
+        self._record_validation(f"{move.kind}:missing->retry")
+        self.messages.append({
+            "role": "system",
+            "content": "Reply validation: your previous reply did not "
+                       f"follow the planner move ({move.kind}) and was "
+                       "not sent to the candidate. Discard it. "
+                       + MOVE_CORRECTIONS[move.kind]
+                       + " Reply to the candidate now, with no tool "
+                         "calls."})
+        retry = self.provider.complete(self.messages, None)
+        self.messages.append(retry)
+        content = (retry.get("content") or "").strip()
+        if content and reply_satisfies_move(move.kind, content):
+            self._record_validation(f"{move.kind}:retry-ok")
+            return content
+        self._record_validation(f"{move.kind}:retry-missing->fallback")
+        fallback = self._fallback_reply()
+        self.messages.append({
+            "role": "system",
+            "content": "Reply validation: the retry also missed the "
+                       f"planner move ({move.kind}); a planner-derived "
+                       "question was sent to the candidate instead."})
+        self.messages.append({"role": "assistant", "content": fallback})
+        return fallback
+
+    def _record_validation(self, event: str) -> None:
+        self.validation_trace.append(event)
+        self.last_validation.append(event)
+
     def _force_final_reply(self) -> str:
         """One last provider call without tools, so the candidate always
         gets a reply even when the model keeps calling tools."""
@@ -222,6 +323,10 @@ class InterviewSession:
         if move is not None and move.kind == "probe_contribution":
             return ("Thank you. What was your personal contribution to "
                     "that work, and how was success measured?")
+        if move is not None and move.kind == "deepen":
+            return ("Thank you. Staying with that project, how was the "
+                    "result evaluated, and what trade-offs did you "
+                    "weigh along the way?")
         if move is not None and move.skill:
             return (f"Thank you. Could you tell me about your experience "
                     f"with {move.skill}, with a concrete example?")

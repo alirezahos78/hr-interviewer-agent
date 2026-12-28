@@ -34,6 +34,11 @@ Capabilities beyond a plain chat loop:
   the coverage board, with open questions and no hire recommendation.
 - **Cited retrieval:** heading-sized chunks, BM25-style ranking, and
   citations like `[questions/by-phase.md#python]` in replies.
+- **Directive validation:** replies to the two follow-up moves the
+  model most often ignores (deepen, probe personal contribution)
+  are checked in code for the move's required content; a miss is
+  retried once with an explicit correction, then replaced by a
+  planner-derived question, with every step in the transcript.
 
 ## Layout
 
@@ -80,8 +85,14 @@ python -m interviewer web              # browser chat at http://127.0.0.1:8765/
 python -m interviewer interview --role ml-engineer --candidate ali-sql-only
 python -m interviewer demo --role ml-engineer --candidate sara-strong
 python -m interviewer evaluate --both   # 40 scenarios against the API
+python -m interviewer evaluate --both --workers 4   # same, 4 at a time
 python -m pytest                        # unit tests (no API calls)
 ```
+
+`evaluate --workers N` (default 1) runs N scenarios concurrently;
+results and transcripts are unchanged, but N simultaneous API
+requests must stay within your provider's rate limits, so raise it
+gradually (4 is a reasonable start).
 
 In the interactive interview, `/board` prints the coverage board,
 `/report` prints the generated report, and `/save` shows where the
@@ -174,6 +185,9 @@ fixes the first run motivated, then 10/40 to 33/40 on the expanded
 40-scenario suite, then 9/40 to 36/40 after fixing run 3's
 tool-calling loop and six brittle checks), quoting the per-scenario
 transcripts in `evaluation/transcripts/run1/` through `run4/`.
-Run 4's remaining genuine failures are two directive misses (s06
-deepening, s22 personal contribution); the decision log records the
-planned deterministic fix and final rerun before the report.
+Run 4's remaining genuine failures were two directive misses (s06
+deepening, s22 personal contribution); the deterministic reply
+validation described above and two broadened checks (re-scoring
+run 4's stored replies at 38/40 as a check correction, recorded
+score unchanged) are implemented, and run 5 will measure them
+before the exercise report.

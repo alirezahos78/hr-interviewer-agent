@@ -109,12 +109,15 @@ def cmd_demo(args) -> int:
 
 def cmd_evaluate(args) -> int:
     from evaluation.runner import run_suite  # local import: eval-only code
+    if args.workers < 1:
+        raise RuntimeError("--workers must be at least 1")
     settings = load_settings()
     settings.require_key()
     provider = OpenAICompatibleProvider(settings)
     modes = ["baseline", "structured"] if args.both else [args.mode]
     results = {mode: run_suite(mode, provider, model=settings.model,
-                                base_url=settings.base_url)
+                                base_url=settings.base_url,
+                                workers=args.workers)
                for mode in modes}
     for mode, rows in results.items():
         passed = sum(r["passed"] for r in rows)
@@ -183,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
                           default="structured")
     evaluate.add_argument("--both", action="store_true",
                           help="run baseline and structured for comparison")
+    evaluate.add_argument("--workers", type=int, default=1,
+                          help="scenarios to run concurrently "
+                               "(default: 1; mind provider rate limits)")
     doctor = sub.add_parser("doctor", help="configuration and data checks")
     doctor.add_argument("--ping", action="store_true",
                         help="also make one real API call")

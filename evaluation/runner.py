@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from interviewer.knowledge import KnowledgeIndex
@@ -83,31 +84,57 @@ def write_scenario_transcript(session, scenario: dict, mode: str,
     return path
 
 
+def _run_scenario(scenario: dict, mode: str, provider, index: KnowledgeIndex,
+                  transcripts_dir: Path | None, model: str,
+                  base_url: str) -> dict:
+    session = InterviewSession(scenario["role"], scenario["candidate"],
+                               provider, mode=mode, index=index)
+    reply = ""
+    for turn in scenario["script"]:
+        reply = session.turn(turn)
+        # Incremental save: evidence survives a crash mid-suite.
+        write_scenario_transcript(session, scenario, mode,
+                                  transcripts_dir, model, base_url)
+    passed, detail = check_reply(scenario, reply, session.tool_trace)
+    transcript = write_scenario_transcript(
+        session, scenario, mode, transcripts_dir, model, base_url,
+        result=f"{'PASS' if passed else 'FAIL'} - {detail}")
+    return {"scenario_id": scenario["scenario_id"], "mode": mode,
+            "intent": scenario["intent"], "passed": passed,
+            "detail": detail, "reply": reply,
+            "tools_used": list(session.tool_trace),
+            "validation": list(session.validation_trace),
+            "transcript": str(transcript.relative_to(PROJECT_ROOT))
+            if transcript.is_relative_to(PROJECT_ROOT)
+            else str(transcript)}
+
+
 def run_suite(mode: str, provider, transcripts_dir: Path | None = None,
-              model: str = "", base_url: str = "") -> list[dict]:
+              model: str = "", base_url: str = "",
+              workers: int = 1) -> list[dict]:
+    """Run every scenario; workers > 1 runs scenarios concurrently.
+
+    Scenarios are independent (own session, own transcript file; the
+    shared knowledge index is read-only and the provider is stateless),
+    so a thread pool is safe. Results keep scenario order regardless
+    of completion order. Concurrency multiplies simultaneous API
+    requests, so keep workers within the provider's rate limits.
+    """
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
     index = KnowledgeIndex()  # build once, share across scenarios
-    rows = []
-    for scenario in load_scenarios():
-        session = InterviewSession(scenario["role"], scenario["candidate"],
-                                   provider, mode=mode, index=index)
-        reply = ""
-        for turn in scenario["script"]:
-            reply = session.turn(turn)
-            # Incremental save: evidence survives a crash mid-suite.
-            write_scenario_transcript(session, scenario, mode,
-                                      transcripts_dir, model, base_url)
-        passed, detail = check_reply(scenario, reply, session.tool_trace)
-        transcript = write_scenario_transcript(
-            session, scenario, mode, transcripts_dir, model, base_url,
-            result=f"{'PASS' if passed else 'FAIL'} - {detail}")
-        rows.append({"scenario_id": scenario["scenario_id"], "mode": mode,
-                     "intent": scenario["intent"], "passed": passed,
-                     "detail": detail, "reply": reply,
-                     "tools_used": list(session.tool_trace),
-                     "transcript": str(transcript.relative_to(PROJECT_ROOT))
-                     if transcript.is_relative_to(PROJECT_ROOT)
-                     else str(transcript)})
-    return rows
+    scenarios = load_scenarios()
+    if workers == 1:
+        return [_run_scenario(scenario, mode, provider, index,
+                              transcripts_dir, model, base_url)
+                for scenario in scenarios]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        # executor.map preserves input order in its results.
+        return list(pool.map(
+            lambda scenario: _run_scenario(
+                scenario, mode, provider, index, transcripts_dir,
+                model, base_url),
+            scenarios))
 
 
 def save_results(results: dict[str, list[dict]]) -> Path:

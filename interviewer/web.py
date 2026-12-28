@@ -175,6 +175,7 @@ class WebApp:
             "skill": move.skill if move else None,
             "tools": tools,
             "citations": sorted(set(citations)),
+            "validation": list(getattr(session, "last_validation", [])),
         }
 
     def state_payload(self, session_id: str) -> dict:
@@ -471,6 +472,8 @@ function traceLine(trace) {
     parts.push("tool: " + tool.name + " " + tool.arguments);
   for (const citation of trace.citations || [])
     parts.push("[" + citation + "]");
+  for (const event of trace.validation || [])
+    parts.push("validation: " + event);
   if (!parts.length) return null;
   const div = document.createElement("div");
   div.className = "trace";

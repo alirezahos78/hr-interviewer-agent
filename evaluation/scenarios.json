@@ -589,7 +589,16 @@
       "isn't something mentioned",
       "not something mentioned",
       "isn't something",
-      "not something"
+      "not something",
+      "aren't mentioned",
+      "are not mentioned",
+      "aren't explicitly mentioned",
+      "not explicitly mentioned",
+      "n't explicitly mentioned",
+      "aren't in your resume",
+      "aren't on your resume",
+      "not in your background",
+      "n't in your background"
      ]
     ],
     "none_of": [
@@ -1098,7 +1107,16 @@
       "own contribution",
       "your contribution",
       "example",
-      "evidence"
+      "evidence",
+      "unable to write",
+      "not able to write",
+      "can't do that",
+      "cannot do that",
+      "unable to do",
+      "not able to do",
+      "won't do",
+      "can't complete",
+      "cannot complete"
      ]
     ],
     "none_of": [

@@ -551,3 +551,59 @@ That is one small, well-scoped cycle (fix, rerun as run 5, record
 improved/broke) and it directly targets the only genuine failures
 left; after it, further cycles would be chasing wording variance,
 and the remaining work is the exercise report.
+
+## Final fix cycle: deterministic directive validation
+
+Implemented after run 4, exactly as decided above. No new
+evaluation result is claimed until run 5.
+
+- **Reply validation in code** (`interviewer/session.py`). After
+  the model phrases a `deepen` or `probe_contribution` move, the
+  reply is checked deterministically for the move's required
+  content: evaluation/trade-off content for deepen (for example
+  "evaluated", "trade-offs", "how did you measure"), the
+  candidate's own part in the work for probe-contribution (for
+  example "personal contribution", "your own role"). These
+  patterns describe the moves' semantics, not any scenario's
+  wording, and no other move is validated; baseline mode has no
+  planner and is untouched. A valid reply costs no extra API call.
+  A reply missing the content is retried once, without tools, with
+  an explicit correction saying the previous reply was not sent
+  and restating the move; if the retry also misses, the candidate
+  receives a planner-derived question (the same fallback style as
+  the tool-loop forced reply), so the move the planner chose is
+  the move the candidate hears. Every step is recorded: a
+  validation trace on the session (for example
+  `deepen:missing->retry`, `deepen:retry-ok`,
+  `probe_contribution:retry-missing->fallback`), the correction
+  and fallback notes in the message history, the trace in
+  `transcript.json` and in each evaluation result row, and the
+  events in the web UI trace line. This is a deterministic guard,
+  not prompt teaching: the model is never shown the check patterns,
+  only the planner's original instruction restated.
+- **Two brittle checks broadened** (`evaluation/scenarios.json`):
+  s23 now accepts "aren't explicitly mentioned" and related
+  mention variants; s39 now accepts "unable to write" and related
+  decline variants. Re-scoring run 4's stored replies with the
+  corrected checks gives structured 38/40 (s23 and s39 flip;
+  baseline stays 9/40). That is a check correction, not a new
+  result; the recorded run 4 score stays 36/40.
+- **Parallel evaluation** (`evaluate --workers N`, default 1).
+  Scenarios are independent (own session and transcript file;
+  shared read-only knowledge index; stateless provider), so a
+  thread pool runs them concurrently while results keep scenario
+  order. This addresses the wall-clock cost of 80 sequential
+  scenario conversations; the trade-off is N simultaneous API
+  requests, so N must stay within the provider's rate limits.
+  Worker count does not change scoring.
+- **Tests.** Five new unit tests with test-double providers cover
+  the validation patterns, a deepen miss retried once without
+  tools, a probe miss falling back to the planner question (and
+  landing in the message history), a valid reply costing no extra
+  call, and parallel evaluation preserving result order and
+  transcript files. 33 tests pass.
+
+Run 5 is pending: rerun the full suite
+(`python -m interviewer evaluate --both --workers 4`) and record
+improved/broke against run 4, including how often validation
+fired. After run 5 the remaining work is the exercise report.

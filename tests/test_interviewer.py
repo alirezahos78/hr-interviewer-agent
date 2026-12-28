@@ -345,6 +345,140 @@ def test_near_duplicate_lookup_detection():
     assert not _near_duplicate("anything", [])
 
 
+class _DirectiveProvider:
+    """Test double: returns scripted replies in order, recording the
+    tools argument of every call so retries can be checked."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = []
+
+    def complete(self, messages, tools=None):
+        self.calls.append(tools)
+        return {"role": "assistant", "content": self.replies.pop(0)}
+
+
+def test_reply_validation_patterns_cover_move_semantics():
+    from interviewer.session import reply_satisfies_move
+    # Only deepen/probe_contribution are validated.
+    assert reply_satisfies_move("ask_gap", "Have you used Python?")
+    assert reply_satisfies_move(None, "anything")
+    assert reply_satisfies_move(
+        "deepen", "How was the result evaluated, and what trade-offs "
+                  "did you weigh?")
+    assert reply_satisfies_move(
+        "deepen", "How did you measure whether it actually worked?")
+    assert not reply_satisfies_move(
+        "deepen", "Since MLOps is not in your background, have you "
+                  "deployed a model?")
+    assert reply_satisfies_move(
+        "probe_contribution", "What was your own role in that work?")
+    assert not reply_satisfies_move(
+        "probe_contribution", "Have you used Python in real projects?")
+
+
+def test_deepen_directive_miss_is_retried_once_without_tools(index):
+    from interviewer.session import InterviewSession
+    provider = _DirectiveProvider([
+        "Welcome. Tell me about your Python work.",
+        # Run 4 s06 shape: pivots to the MLOps gap instead of deepening.
+        "Since MLOps is not part of your background yet, how would "
+        "you notice a deployed model getting worse?",
+        "Staying with the churn project, how was the result "
+        "evaluated and what trade-offs did you weigh?",
+    ])
+    session = InterviewSession("ml-engineer", "sara-strong", provider,
+                               index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "I built a churn model in Python; AUC improved from 0.71 to "
+        "0.79 after feature work and leakage checks on the test set.")
+    assert session.last_move.kind == "deepen"
+    assert "evaluated" in reply and "trade-offs" in reply
+    assert session.validation_trace == ["deepen:missing->retry",
+                                        "deepen:retry-ok"]
+    # The retry is one extra call, made without tools.
+    assert len(provider.calls) == 3
+    assert provider.calls[-1] is None
+
+
+def test_probe_directive_miss_falls_back_to_planner_question(index):
+    from interviewer.session import InterviewSession
+    provider = _DirectiveProvider([
+        "Welcome. Tell me about your background.",
+        # Run 4 s22 shape: repeats the Python gap question.
+        "Since Python is not mentioned on your resume, have you used "
+        "Python in any other real projects?",
+        "Have you had a chance to use Python at work?",  # retry misses too
+    ])
+    session = InterviewSession("backend-developer", "mina-switcher",
+                               provider, index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "I built React dashboards consuming REST APIs and wrote "
+        "integration tests for them.")
+    assert session.last_move.kind == "probe_contribution"
+    assert "personal contribution" in reply
+    assert session.validation_trace == [
+        "probe_contribution:missing->retry",
+        "probe_contribution:retry-missing->fallback"]
+    # The fallback question is in the history the model sees next turn.
+    assert session.messages[-1] == {"role": "assistant", "content": reply}
+
+
+def test_valid_directive_reply_costs_no_extra_call(index):
+    from interviewer.session import InterviewSession
+    provider = _DirectiveProvider([
+        "Welcome. Tell me about your Python work.",
+        "How was that result evaluated, and what trade-offs came up?",
+    ])
+    session = InterviewSession("ml-engineer", "sara-strong", provider,
+                               index=index)
+    session.turn("Start the interview")
+    reply = session.turn(
+        "I built a churn model in Python; AUC improved from 0.71 to "
+        "0.79 after feature work and leakage checks on the test set.")
+    assert "evaluated" in reply
+    assert session.validation_trace == []
+    assert len(provider.calls) == 2
+
+
+def test_parallel_evaluation_preserves_order_and_transcripts(
+        index, tmp_path, monkeypatch):
+    import time
+
+    import evaluation.runner as runner
+
+    scenarios = runner.load_scenarios()[:6]
+    monkeypatch.setattr(runner, "load_scenarios", lambda: scenarios)
+
+    class _SlowProvider:
+        """Test double: uneven latency so workers finish out of order."""
+
+        def complete(self, messages, tools=None):
+            time.sleep(0.02)
+            return {"role": "assistant",
+                    "content": "Have you used Python before? "
+                               "[questions/by-phase.md#python]"}
+
+    rows = runner.run_suite("structured", _SlowProvider(),
+                            transcripts_dir=tmp_path, workers=4)
+    assert [row["scenario_id"] for row in rows] == \
+        [scenario["scenario_id"] for scenario in scenarios]
+    for scenario in scenarios:
+        transcript = tmp_path / "structured" / \
+            f"{scenario['scenario_id']}.md"
+        assert transcript.exists()
+        assert "Result:" in transcript.read_text(encoding="utf-8")
+    try:
+        runner.run_suite("structured", _SlowProvider(),
+                         transcripts_dir=tmp_path, workers=0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("workers=0 must be rejected")
+
+
 def test_scenario_suite_has_40_unique_valid_scenarios():
     from evaluation.runner import load_scenarios
     scenarios = load_scenarios()
